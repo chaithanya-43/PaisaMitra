@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: paisamitra-checkpoint02
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PAISAMITRA_PUBLIC
+        value: "1"
+      - key: PAISAMITRA_AI_CALL_LIMIT
+        value: "30"
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: PAISAMITRA_DEMO_ACCESS
+        sync: false
