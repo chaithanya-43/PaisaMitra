@@ -41,3 +41,9 @@ Cash sale increases cash and sales; credit sale increases sales and receivables;
 - Frontend: npm installation and Vite production build succeeded.
 - Database schema and live provider requests: not tested; intentionally blocked from production use.
 - End-to-end browser smoke: blocked because the environment lacks a working Chromium executable. Both local servers responded, but interaction and visual layout remain unverified.
+
+## Checkpoint 02.1 completion update
+- Microphone recording, short PCM WAV conversion, transcript review, editable draft and recalculation, deterministic summaries in English/Telugu/Hindi, actual Bulbul audio playback UI.
+- Public-host option: same-origin frontend, private AI access code, process call cap, Docker/Render configuration. Not a production service. Manual public demo can run without a provider key.
+- 17 backend tests passed; 6 JS unit tests; frontend build tested. Live provider tests are opt-in and not verified here. Browser interaction remains unverified until a working browser is available. Non-WAV duration is enforced by provider, not independently checked server-side.
+- No public GitHub repository release or hackathon form submission performed.

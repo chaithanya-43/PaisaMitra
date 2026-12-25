@@ -26,3 +26,25 @@ Use synthetic sample business data only. The server has no authentication or pro
 From backend: run `python -m unittest discover -s tests -v`. From frontend: `npm run build` after installing packages.
 API tests use an injected mock transport and never spend credits. Live Sarvam calls are not tested yet.
 See docs/CHECKPOINT-02.md for evidence, contracts, and handoff. Proposed SQL is not yet deployed.
+
+## Checkpoint 02.1 completion
+The frontend now includes microphone recording (up to 29 seconds, converted to PCM WAV), transcript review, draft correction, sample transactions, and Bulbul audio playback of deterministic draft totals. No transactions are persisted. Run all local automated checks:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+cd ../frontend
+node --test src/ledger.test.js
+npm run build
+```
+
+## Real provider tests
+With the backend running and a local Sarvam key set, in another terminal:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe live_smoke.py --run
+```
+Five checks use synthetic text and synthesized audio, spend credits, and output only status and latency in live-test-results.json. No automatic retry; results must be inspected before claiming products used. The Saaras check uses synthetic speech, not a real microphone test. For human voice, record short Telugu/English/Hindi clips using the UI; verify transcription, extracted events and spoken totals manually. If a provider fails, check model availability, key/credits, and official docs. Never paste a key into a chat, repository, or frontend.
+
+## Hosted deployment
+The Dockerfile serves FastAPI and the built React app on one origin. render.yaml is a suggested configuration, not proof of deployment. Create a private GitHub repository deployment (or grant the host access), choose the Docker web service, confirm the current free plan is available, configure SARVAM_API_KEY and a random PAISAMITRA_DEMO_ACCESS code (minimum 16 characters) in the hosting secret dashboard. Keep PAISAMITRA_PUBLIC=1. The app permits public manual previews but requires the private demo code for AI endpoints. The default 30-call in-process cap resets on server restart; it is not a credit guarantee. Use provider quotas and disable live AI if needed. Never deploy this preview for real business data; database/auth/production abuse prevention are Checkpoint 03.
+To build a static sample-only preview: use VITE_STATIC_DEMO=1 at build time. It runs manual accounting in the browser and explicitly disables real AI.
