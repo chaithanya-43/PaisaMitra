@@ -1,6 +1,8 @@
 import unittest
 import base64
 import json
+import io
+import wave
 from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
@@ -8,6 +10,12 @@ from app.main import app, provider, MAX_AUDIO
 from app.sarvam import Sarvam
 
 DATE = "2026-12-25"
+def wav(seconds=1):
+    buf=io.BytesIO()
+    with wave.open(buf,"wb") as f:
+        f.setparams((1,2,16000,0,"NONE","not compressed"))
+        f.writeframes(b"\x00\x00" * 16000 * seconds)
+    return buf.getvalue()
 def event(kind, amount=100, party=None):
     return {"kind": kind, "amount_paise": amount, "date": DATE, "party": party}
 
@@ -68,7 +76,7 @@ class Foundation(unittest.TestCase):
             raise AssertionError(req.url)
         app.dependency_overrides[provider]=lambda:Sarvam("fake-test-only",httpx.MockTransport(mock))
         self.assertEqual(self.client.post("/api/v1/ai/extract",json={"text":"test","reference_date":DATE}).json()["totals"]["sales_paise"],25000)
-        self.assertEqual(self.client.post("/api/v1/ai/transcribe",files={"audio":("clip.wav",b"test","audio/wav")},data={"language":"te-IN"}).json()["transcript"],"test transcript")
+        self.assertEqual(self.client.post("/api/v1/ai/transcribe",files={"audio":("clip.wav",wav(),"audio/wav")},data={"language":"te-IN"}).json()["transcript"],"test transcript")
         self.assertEqual(self.client.post("/api/v1/ai/speak",json={"text":"test"}).headers["content-type"],"audio/wav")
     def test_provider_error_sanitized(self):
         app.dependency_overrides[provider]=lambda:Sarvam("fake",httpx.MockTransport(lambda _:httpx.Response(401,text="secret")))
@@ -76,6 +84,20 @@ class Foundation(unittest.TestCase):
     def test_invalid_model_output(self):
         app.dependency_overrides[provider]=lambda:Sarvam("fake",httpx.MockTransport(lambda _:httpx.Response(200,json={"choices":[{"message":{"content":"not JSON"}}]})))
         self.assertEqual(self.client.post("/api/v1/ai/extract",json={"text":"test","reference_date":DATE}).status_code,502)
+
+    def test_wav_duration_and_header(self):
+        for raw,code in [(b"garbage",400),(wav(31),413)]:
+            r=self.client.post("/api/v1/ai/transcribe",files={"audio":("clip.wav",raw,"audio/wav")},data={"language":"te-IN"})
+            self.assertEqual(r.status_code,code)
+    def test_hosted_blocks_anonymous_ai(self):
+        with patch.dict("os.environ",{"PAISAMITRA_PUBLIC":"1","PAISAMITRA_DEMO_ACCESS":"a"*20}):
+            r=self.client.post("/api/v1/ai/extract",json={"text":"test","reference_date":DATE})
+            self.assertEqual(r.status_code,403)
+            self.assertEqual(self.post([event("cash_sale")]).status_code,200)
+    def test_hosted_budget_zero(self):
+        with patch.dict("os.environ",{"PAISAMITRA_PUBLIC":"1","PAISAMITRA_DEMO_ACCESS":"a"*20,"PAISAMITRA_AI_CALL_LIMIT":"0"}):
+            r=self.client.post("/api/v1/ai/extract",headers={"X-Demo-Access":"a"*20},json={"text":"test","reference_date":DATE})
+            self.assertEqual(r.status_code,429)
 
 if __name__ == "__main__":
     unittest.main()
