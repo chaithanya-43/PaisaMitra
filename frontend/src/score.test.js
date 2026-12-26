@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {languages} from './languages.js';import {summary,sampleDraft} from './ledger.js';import {demoData,appendDemo} from './demo.js';import {webcrypto} from 'node:crypto';globalThis.crypto??=webcrypto;
+test('ten Indian languages plus English, deterministic speech',()=>{assert.equal(languages.length,11);for(const [code] of languages){const t=demoData(sampleDraft().events).totals;const s=summary(t,code);assert.ok(s.includes('500.00')&&s.includes('100.00')&&s.includes('400.00'));assert.notEqual(s,summary(t,code,true));}});
+test('public sample records in memory and updates total',()=>{const next=appendDemo([],sampleDraft());assert.equal(demoData(next).totals.cash_change_paise,40000);assert.equal(next.length,2);});
+test('sample cannot overpay outstanding balance',()=>{assert.throws(()=>appendDemo([],{events:[{kind:'customer_payment',amount_paise:100,date:'2026-12-26',party:'A'}],questions:[]}));});
