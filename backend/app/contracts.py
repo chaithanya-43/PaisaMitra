@@ -9,6 +9,14 @@ class StrictModel(BaseModel):
 class Language(str, Enum):
     TELUGU = "te-IN"
     HINDI = "hi-IN"
+    TAMIL = "ta-IN"
+    KANNADA = "kn-IN"
+    MALAYALAM = "ml-IN"
+    BENGALI = "bn-IN"
+    MARATHI = "mr-IN"
+    GUJARATI = "gu-IN"
+    ODIA = "od-IN"
+    PUNJABI = "pa-IN"
     ENGLISH = "en-IN"
 
 class Kind(str, Enum):
