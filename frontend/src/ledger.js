@@ -1,3 +1,4 @@
+import {words} from './languages.js';
 export const kinds=['cash_sale','credit_sale','cash_purchase','credit_purchase','expense','customer_payment','supplier_payment'];
 export const partyKinds=['credit_sale','credit_purchase','customer_payment','supplier_payment'];
 export const labels={sales_paise:'Sales',purchases_paise:'Purchases',expenses_paise:'Expenses',cash_change_paise:'Net cash movement',receivables_change_paise:'Change in receivables',payables_change_paise:'Change in payables'};
@@ -27,9 +28,8 @@ export function localPreview(draft){
   if(!draft.events.length&&!draft.questions.length)throw Error('Add a transaction.');
   return {status:draft.questions.length?'needs_clarification':'preview_only',saved:false,draft,totals:t};
 }
-export function summary(t,lang){
-  const r=v=>(v/100).toFixed(2), s=r(t.sales_paise),e=r(t.expenses_paise),c=r(t.cash_change_paise);
-  if(lang==='te-IN')return `ముసాయిదా అమ్మకాలు ${s} రూపాయలు. ఖర్చులు ${e} రూపాయలు. నగదు మార్పు ${c} రూపాయలు. ఇంకా సేవ్ చేయలేదు.`;
-  if(lang==='hi-IN')return `ड्राफ्ट बिक्री ${s} रुपये। खर्च ${e} रुपये। नकद बदलाव ${c} रुपये। अभी सहेजा नहीं गया है।`;
-  return `Draft sales ${s} rupees. Expenses ${e} rupees. Net cash change ${c} rupees. Not saved.`;
+export function summary(t,lang,recorded=false){
+ const [draft,saved,sales,expenses,cash,currency,unsaved]=words[lang]||words['en-IN'];
+ const r=v=>(v/100).toFixed(2);
+ return `${recorded?saved:draft} ${sales}: ${r(t.sales_paise)} ${currency}. ${expenses}: ${r(t.expenses_paise)} ${currency}. ${cash}: ${r(t.cash_change_paise)} ${currency}. ${recorded?'':unsaved}`.trim();
 }
