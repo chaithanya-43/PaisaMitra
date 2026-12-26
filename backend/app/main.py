@@ -9,8 +9,10 @@ from fastapi.responses import Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from .contracts import Draft, ExtractRequest, Language, SpeakRequest, preview
 from .sarvam import Sarvam, MissingKey, ProviderError
+from .ledger_store import router as ledger_router, persistent_enabled
 
-app = FastAPI(title="PaisaMitra", version="0.2.1", description="Checkpoint 02 — preview only, no persistence.")
+app = FastAPI(title="PaisaMitra", version="0.3.0", description="Checkpoint 03 — local private ledger.")
+app.include_router(ledger_router)
 MAX_AUDIO = 5 * 1024 * 1024
 _budget_lock = threading.Lock()
 _calls = 0
@@ -44,8 +46,8 @@ def provider_failure(request, exc):
 
 @app.get("/health")
 def health(ai: Sarvam = Depends(provider)):
-    return {"status": "ok", "checkpoint": 2, "sarvam_configured": bool(ai.key),
-            "persistence": False, "access_required": hosted()}
+    return {"status": "ok", "checkpoint": 3, "sarvam_configured": bool(ai.key),
+            "persistence": persistent_enabled(), "access_required": hosted()}
 
 @app.post("/api/v1/drafts/validate")
 def validate(draft: Draft):
