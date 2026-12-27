@@ -1,50 +1,48 @@
-# PaisaMitra — Checkpoint 02
-Team: **404 NOT FOUND** | Sarvam Year-End Hackathon | Save More Money
+# PaisaMitra V2 — Checkpoint 04
+Team 404 NOT FOUND · 2026-12-27 planned milestone · 78% roadmap target (not measured or certified)
 
-Voice-first bookkeeping for Indian micro-businesses. This checkpoint is an engineering foundation, not production financial software.
+Indigo & Saffron interface. Local private test ledger, manual and voice entry, confirmation and append-only reversal. Includes explainable expense signals, recurring-cost patterns, receivable review, deterministic query cards, a sufficiently evidenced cash scenario, and a spoken briefing.
 
-## Run locally (Windows PowerShell)
-From the extracted root:
+## Start on Windows
+Extract a fresh copy (do not overwrite a working Git repository). In PowerShell from its root:
 ```powershell
 cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-# Optional: set your API key in this terminal ONLY; do not commit it.
+# Optional, use your own key privately in this terminal:
 # $env:SARVAM_API_KEY = "your-local-key"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-A second terminal:
+Second PowerShell terminal from the project root:
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
-Open http://127.0.0.1:5173. Open http://127.0.0.1:8000/docs for API testing. On Linux/macOS use python3 and .venv/bin/python instead.
-Use synthetic sample business data only. The server has no authentication or production rate limiting yet; never bind it to a public interface. No local ledger persistence, no raw audio intentionally stored by the application. Audio uploads can be temporarily spooled by the web framework; the upload is closed after processing. Sarvam receives voice/text when configured; review its terms and privacy before processing real data.
+Open http://127.0.0.1:5173. Create a local test account or explore the clearly labeled sample workspace. Account data stays in the local SQLite file backend/data/paisa.sqlite3; no real data or credentials are included. Browser session tokens remain in memory and require sign-in after reload.
 
-## Test
-From backend: run `python -m unittest discover -s tests -v`. From frontend: `npm run build` after installing packages.
-API tests use an injected mock transport and never spend credits. Live Sarvam calls are not tested yet.
-See docs/CHECKPOINT-02.md for evidence, contracts, and handoff. Proposed SQL is not yet deployed.
+## Verify
+In backend: `python -m unittest discover -s tests -v` (use venv Python). In frontend: `node --test src/ledger.test.js` and `npm run build`. The inherited `live_smoke.py --run` uses synthetic examples and consumes Sarvam credits; run only once a valid local API key is set. Test voice input in your own environment.
 
-## Checkpoint 02.1 completion
-The frontend now includes microphone recording (up to 29 seconds, converted to PCM WAV), transcript review, draft correction, sample transactions, and Bulbul audio playback of deterministic draft totals. No transactions are persisted. Run all local automated checks:
+## Test workflow
+Register test user → capture manual cash sale of ₹500 and expense ₹100 → verify draft cash movement ₹400 → confirm → activity/overview → reverse erroneous entry using a reason. Credit sale ₹500 to a named customer then customer payment ₹100 → balance ₹400; repayment is not new revenue. Sign out, sign in as another synthetic user and confirm isolation. For phase 04, enter repeated expenses with matching notes and enough distinct dates for pattern detection; a seven-day scenario appears only when records exist on at least 7 of the last 14 days.
+
+## Safety and known limits
+SQLite is a local prototype adaptation instead of the planned Supabase/PostgreSQL deployment. Proposed SQL retained from 02 is not the active schema. No public durable multi-user database deployment, production rate limiting, password recovery, external bank data, inventory/COGS, automatic transfers, or actual savings claims. No real financial/voice data. Private ledger routes disabled on public hosts by default. Do not enable the public persistence override until a secure durable environment is configured and reviewed. Paid AI endpoints retain the existing private demo access gate on public hosts. Browser visual and microphone interaction tests are not verified here. Live Sarvam calls are not run in this environment. Forecast is an explicitly qualified scenario, not guaranteed. Corrections are reversal + replacement; no silent edits. One business per account; balance checks are cumulative, not historical per-day balances.
+
+## Contribution handoff
+See docs/CONTRIBUTIONS.md and docs/MILESTONE.md. Use separate feature branches and real reviewed contributions. This ZIP is an assisted-development baseline; no future-dated commits, deployment or public repository changes were made.
+
+## Scoring-aligned revision
+Ten Indian-language choices plus English, deterministic native-language summaries, and a working in-memory public sample flow for manually reviewed transactions. See [scoring evidence checklist](docs/SCORING-CHECKLIST.md) and [demo plan](docs/DEMO-AND-POSTS.md). Use synthetic data only. The public workspace is ephemeral and does not require an API key. Live paid calls remain gated; sample mode never calls Sarvam.
+
+New live features: Sarvam Translate (reviewable summary), Sarvam Prism (optional expense category suggestion) and Document AI (single PNG/JPEG mock receipt, ≤2 MiB). Use expense note with Prism; in Voice & text scan a receipt, review text, specify actual transaction type and payment mode, then extract. No automatic posting. Receipt is transmitted to Sarvam only on explicit click; provider retention terms apply. Live results are unverified; call budget counts endpoint requests rather than exact provider costs.
+
+Run frontend tests using `node --test src/*.test.js`; run the opt-in live test command only when authorized to consume credits. Use [docs/SCORING-CHECKLIST.md](docs/SCORING-CHECKLIST.md) for unverified items.
+
+### Extended live scoring test
+With a privately configured API key and backend running, authorize a small live smoke run first:
 ```powershell
-cd backend
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-cd ../frontend
-node --test src/ledger.test.js
-npm run build
+python live_score_check.py --language te-IN --run
 ```
-
-## Real provider tests
-With the backend running and a local Sarvam key set, in another terminal:
-```powershell
-cd backend
-.\.venv\Scripts\python.exe live_smoke.py --run
-```
-Five checks use synthetic text and synthesized audio, spend credits, and output only status and latency in live-test-results.json. No automatic retry; results must be inspected before claiming products used. The Saaras check uses synthetic speech, not a real microphone test. For human voice, record short Telugu/English/Hindi clips using the UI; verify transcription, extracted events and spoken totals manually. If a provider fails, check model availability, key/credits, and official docs. Never paste a key into a chat, repository, or frontend.
-
-## Hosted deployment
-The Dockerfile serves FastAPI and the built React app on one origin. render.yaml is a suggested configuration, not proof of deployment. Create a private GitHub repository deployment (or grant the host access), choose the Docker web service, confirm the current free plan is available, configure SARVAM_API_KEY and a random PAISAMITRA_DEMO_ACCESS code (minimum 16 characters) in the hosting secret dashboard. Keep PAISAMITRA_PUBLIC=1. The app permits public manual previews but requires the private demo code for AI endpoints. The default 30-call in-process cap resets on server restart; it is not a credit guarantee. Use provider quotas and disable live AI if needed. Never deploy this preview for real business data; database/auth/production abuse prevention are Checkpoint 03.
-To build a static sample-only preview: use VITE_STATIC_DEMO=1 at build time. It runs manual accounting in the browser and explicitly disables real AI.
+Run from backend with venv Python. Add more `--language` choices or omit them to test all eleven (up to 33 core paid requests). Checkpoint 04 additionally checks translation and Prism, with optional `--receipt path-to-synthetic.png` for Document AI. Verify provider costs/credits beforehand, and manually assess native transcripts, speech and translations. The report verifies live endpoints, not all language accuracy. Do not submit mock logs as real evidence.

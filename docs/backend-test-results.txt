@@ -1,0 +1,47 @@
+/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+  from starlette.testclient import TestClient as TestClient  # noqa
+test_accounting_all_kinds (test_foundation.Foundation.test_accounting_all_kinds) ... ok
+test_ambiguous_partial_draft (test_foundation.Foundation.test_ambiguous_partial_draft) ... ok
+test_clarification (test_foundation.Foundation.test_clarification) ... ok
+test_empty_draft (test_foundation.Foundation.test_empty_draft) ... ok
+test_extra_fields_rejected (test_foundation.Foundation.test_extra_fields_rejected) ... ok
+test_health (test_foundation.Foundation.test_health) ... ok
+test_hosted_blocks_anonymous_ai (test_foundation.Foundation.test_hosted_blocks_anonymous_ai) ... ok
+test_hosted_budget_zero (test_foundation.Foundation.test_hosted_budget_zero) ... ok
+test_invalid_amount (test_foundation.Foundation.test_invalid_amount) ... ok
+test_invalid_date_and_kind (test_foundation.Foundation.test_invalid_date_and_kind) ... ok
+test_invalid_model_output (test_foundation.Foundation.test_invalid_model_output) ... ok
+test_missing_key (test_foundation.Foundation.test_missing_key) ... ok
+test_mocked_provider (test_foundation.Foundation.test_mocked_provider) ... ok
+test_party_required (test_foundation.Foundation.test_party_required) ... ok
+test_provider_error_sanitized (test_foundation.Foundation.test_provider_error_sanitized) ... ok
+test_upload_validation (test_foundation.Foundation.test_upload_validation) ... ok
+test_wav_duration_and_header (test_foundation.Foundation.test_wav_duration_and_header) ... ok
+test_empty (test_insights.InsightsTests.test_empty) ... ok
+test_forecast_sign (test_insights.InsightsTests.test_forecast_sign) ... ok
+test_forecast_threshold_and_recoverable (test_insights.InsightsTests.test_forecast_threshold_and_recoverable) ... ok
+test_recurrence (test_insights.InsightsTests.test_recurrence) ... ok
+test_reversal_excluded_from_flags (test_insights.InsightsTests.test_reversal_excluded_from_flags) ... ok
+test_spike_requires_evidence (test_insights.InsightsTests.test_spike_requires_evidence) ... ok
+test_all_supported_languages (test_languages.LanguageTests.test_all_supported_languages) ... ok
+test_auth_and_isolation (test_ledger.LedgerTests.test_auth_and_isolation) ... ok
+test_credit_and_settlement (test_ledger.LedgerTests.test_credit_and_settlement) ... ok
+test_idempotency (test_ledger.LedgerTests.test_idempotency) ... ok
+test_insights_api_isolation (test_ledger.LedgerTests.test_insights_api_isolation) ... ok
+test_overpayment_rollback (test_ledger.LedgerTests.test_overpayment_rollback) ... ok
+test_public_disabled (test_ledger.LedgerTests.test_public_disabled) ... ok
+test_reversal (test_ledger.LedgerTests.test_reversal) ... ok
+test_unresolved (test_ledger.LedgerTests.test_unresolved) ... ok
+test_wrong_password_logout (test_ledger.LedgerTests.test_wrong_password_logout) ... ok
+test_bad_classification (test_scoring_features.ScoringFeatures.test_bad_classification) ... ok
+test_failed_receipt (test_scoring_features.ScoringFeatures.test_failed_receipt) ... ok
+test_prism (test_scoring_features.ScoringFeatures.test_prism) ... ok
+test_public_gate (test_scoring_features.ScoringFeatures.test_public_gate) ... ok
+test_receipt_invalid (test_scoring_features.ScoringFeatures.test_receipt_invalid) ... ok
+test_receipt_order_and_no_save (test_scoring_features.ScoringFeatures.test_receipt_order_and_no_save) ... ok
+test_translation (test_scoring_features.ScoringFeatures.test_translation) ... ok
+
+----------------------------------------------------------------------
+Ran 40 tests in 38.424s
+
+OK
