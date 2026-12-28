@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { format, labels } from './ledger.js';
 import { pcmWav } from './recording.js';
 import { uiText } from './i18n.js';
+import { demoInsights } from './demo.js';
 
 const intents = [
   ['briefing', 'Today’s briefing'],
@@ -14,7 +15,7 @@ const intents = [
   ['suppliers', 'Supplier payables'],
 ];
 
-export default function Insights({ token, demo, language = 'te-IN', uiLang = 'en-IN' }) {
+export default function Insights({ token, demo, entries = [], language = 'te-IN', uiLang = 'en-IN' }) {
   const t = uiText(uiLang);
   const [data, setData] = useState(null);
   const [goalsData, setGoalsData] = useState(null);
@@ -36,6 +37,7 @@ export default function Insights({ token, demo, language = 'te-IN', uiLang = 'en
 
   const storyLang = uiLang === 'te-IN' || language === 'te-IN' ? 'te-IN' : 'en-IN';
   const aiReady = !demo && health?.sarvam_configured && (!health.access_required || access.length >= 16);
+  const sampleInsights = demo ? demoInsights(entries) : null;
 
   function loadInsights() {
     if (demo || !token) return;
@@ -247,10 +249,44 @@ export default function Insights({ token, demo, language = 'te-IN', uiLang = 'en
       </div>
 
       {demo ? (
-        <section className="panel">
-          <h2>Insights require confirmed transactions</h2>
-          <p>Sign in and record synthetic transactions to explore Daily Money Story, Ask PaisaMitra, Smart Savings Coach, and spending trends.</p>
-        </section>
+        <div className="overview-grid insights-grid">
+          <section className="panel">
+            <h2>Expense signals</h2>
+            {sampleInsights.expense_flags.length ? sampleInsights.expense_flags.map(flag => (
+              <div className="signal" key={flag.entry_id}>
+                <strong>{flag.category} · {format(flag.amount_paise)}</strong>
+                <p>{flag.message}</p>
+                <small>Earlier median {format(flag.baseline_paise)} · {flag.comparison_count} records</small>
+              </div>
+            )) : <p className="empty">No supported expense spikes detected.</p>}
+          </section>
+          <section className="panel">
+            <h2>Potential recurring costs</h2>
+            {sampleInsights.recurring_expenses.length ? sampleInsights.recurring_expenses.map(cost => (
+              <div className="signal" key={cost.category}>
+                <strong>{cost.category} · {format(cost.median_amount_paise)}</strong>
+                <p>Pattern around every {cost.median_interval_days} days across {cost.observations} dates.</p>
+                <small>{cost.message}</small>
+              </div>
+            )) : <p className="empty">No reliable pattern yet.</p>}
+          </section>
+          <section className="panel">
+            <h2>Receivables to review</h2>
+            {sampleInsights.recoverables.length ? sampleInsights.recoverables.map(party => (
+              <div className="party-row" key={party.party}>
+                <div><strong>{party.party}</strong><small>Outstanding, not guaranteed recovery</small></div>
+                <strong>{format(party.balance_paise)}</strong>
+              </div>
+            )) : <p className="empty">No outstanding recorded customer receivables.</p>}
+          </section>
+          <section className="panel">
+            <h2>7-day cash scenario</h2>
+            {sampleInsights.forecast
+              ? <><strong className="forecast-number">{format(sampleInsights.forecast.projected_7day_net_movement_paise)}</strong><p>{sampleInsights.forecast.assumption}</p><small>{sampleInsights.forecast.observed_days}/14 days with entries</small></>
+              : <p className="empty">Record entries on at least 7 of the last 14 days to calculate a scenario.</p>}
+            <small>{sampleInsights.limitations}</small>
+          </section>
+        </div>
       ) : (
         err && (
           <p className="error" role="alert">

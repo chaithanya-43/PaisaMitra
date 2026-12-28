@@ -1,0 +1,3 @@
+Browser smoke test could not execute: the installed Chromium launcher points to a missing binary in the execution environment. No browser or device usability result is claimed.
+Both normal and static Vite production builds succeeded.
+Run the manual steps in README on a desktop and phone, checking narrow-screen layout, keyboard/focus, speaker/microphone permissions and Telugu labels. A Playwright example is included for an environment with Chromium installed; install Playwright Chromium or set CHROMIUM_PATH, and run from the project with frontend/dist built in static mode.

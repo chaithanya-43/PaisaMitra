@@ -54,6 +54,36 @@ class Sarvam:
     def post(self, path, **kwargs):
         return self.request("POST", path, **kwargs)
 
+    def dictate(self, raw, mime, language):
+        extension = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3",
+                     "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg"}[mime]
+        code = "or-IN" if language.value == "od-IN" else language.value
+        result = self.post(
+            "/v2/dictate",
+            files={"file": (f"recording.{extension}", raw, mime)},
+            data={"language_code": code, "mode": "transcribe"},
+        )
+        text, transcript = result.get("text"), result.get("transcript")
+        if (not isinstance(text, str) or not isinstance(transcript, str) or
+                not text.strip() or len(text) > 4000 or len(transcript) > 4000):
+            raise ProviderError("Dictation was empty or exceeded the input limit")
+        return {"text": text, "transcript": transcript, "degraded": bool(result.get("degraded")), "saved": False}
+
+    def second_opinion(self, req):
+        result = self.post("/v2/chat/completions", json={
+            "model": "gemma4",
+            "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": req.model_dump_json()},
+            ],
+            "temperature": 0,
+            "max_tokens": 3000,
+        })
+        try:
+            return Draft.model_validate_json(result["choices"][0]["message"]["content"])
+        except (KeyError, IndexError, TypeError, ValidationError, ValueError) as e:
+            raise ProviderError("Second model returned invalid draft") from e
+
     def translate(self, text, target):
         obj = self.post("/translate", json={"input": text, "source_language_code": "en-IN",
             "target_language_code": target.value, "model": "sarvam-translate:v1", "mode": "formal"})

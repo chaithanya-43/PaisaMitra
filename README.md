@@ -1,48 +1,50 @@
-# PaisaMitra V2 — Checkpoint 04
-Team 404 NOT FOUND · 2026-12-27 planned milestone · 78% roadmap target (not measured or certified)
+# PaisaMitra — Final hackathon release
+**Team 404 NOT FOUND · Sarvam AI Year-End Hackathon**
 
-Indigo & Saffron interface. Local private test ledger, manual and voice entry, confirmation and append-only reversal. Includes explainable expense signals, recurring-cost patterns, receivable review, deterministic query cards, a sufficiently evidenced cash scenario, and a spoken briefing.
+Voice-first bookkeeping for Indian small businesses. Turn spoken, typed or receipt-based transaction details into a reviewable draft. One action per screen, native-language action labels, a large keypad, audio guidance, explicit confirmation, and an optional advanced workspace. No AI output is posted to the ledger without confirmation.
 
-## Start on Windows
-Extract a fresh copy (do not overwrite a working Git repository). In PowerShell from its root:
+## Start on Windows (PowerShell)
+Extract into a new directory. From the project root:
 ```powershell
 cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-# Optional, use your own key privately in this terminal:
-# $env:SARVAM_API_KEY = "your-local-key"
+# Optional: set a fresh Sarvam API key only in this terminal.
+# $env:SARVAM_API_KEY = "YOUR_NEW_KEY"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-Second PowerShell terminal from the project root:
+Open a second terminal from the project root:
 ```powershell
 cd frontend
 npm ci
 npm run dev
 ```
-Open http://127.0.0.1:5173. Create a local test account or explore the clearly labeled sample workspace. Account data stays in the local SQLite file backend/data/paisa.sqlite3; no real data or credentials are included. Browser session tokens remain in memory and require sign-in after reload.
+Open http://127.0.0.1:5173. Choose a language, try synthetic sample money or create a private local test account. If port 8000 or node_modules is locked, stop the old project server, close other terminals running it and retry. Never commit the API key. Rotate any previously exposed key.
 
-## Verify
-In backend: `python -m unittest discover -s tests -v` (use venv Python). In frontend: `node --test src/ledger.test.js` and `npm run build`. The inherited `live_smoke.py --run` uses synthetic examples and consumes Sarvam credits; run only once a valid local API key is set. Test voice input in your own environment.
+## What to try
+1. Choose Telugu or English, listen (where a compatible voice is installed), start sample mode.
+2. Record money → cash sale → ₹500 → skip note → review → save → my money. The sample totals update.
+3. Credit sale → enter a customer → review; then record a customer payment. Repayment is not new revenue.
+4. Speak or upload a short recording → Saaras or Dictate → check transcript → extract through 105B → optionally verify via Token Factory → check amounts → save.
+5. Open More tools for the existing ledger, expense classification, editable receipt OCR, translated summaries, history, reversal, export, and insights. Advanced insights include explainable expense patterns, ledger questions, and a savings coach; all figures are based on recorded entries and remain review prompts, not financial advice. The private local account supports persistent SQLite; sample mode is temporary.
+6. Listen to the summary using a configured Bulbul backend or an installed browser voice. No automatic fallback to a wrong language.
 
-## Test workflow
-Register test user → capture manual cash sale of ₹500 and expense ₹100 → verify draft cash movement ₹400 → confirm → activity/overview → reverse erroneous entry using a reason. Credit sale ₹500 to a named customer then customer payment ₹100 → balance ₹400; repayment is not new revenue. Sign out, sign in as another synthetic user and confirm isolation. For phase 04, enter repeated expenses with matching notes and enough distinct dates for pattern detection; a seven-day scenario appears only when records exist on at least 7 of the last 14 days.
+## Public demo
+Vercel: import the existing public GitHub repository (not clone a new repo), select the intended production branch, set Root Directory to `frontend`, and use the included `vercel.json`. Deploy. The static Vite version uses sample/manual workflows without credentials, not real Sarvam voice calls. Verify the URL from a phone/incognito session before submitting. For real AI use the Docker/Render backend with `PAISAMITRA_PUBLIC=1`, limited calls and a strong private `PAISAMITRA_DEMO_ACCESS` secret; set `SARVAM_API_KEY` as a server-side secret. Do not expose local ledger persistence publicly. Hosting is not performed by this ZIP.
 
-## Safety and known limits
-SQLite is a local prototype adaptation instead of the planned Supabase/PostgreSQL deployment. Proposed SQL retained from 02 is not the active schema. No public durable multi-user database deployment, production rate limiting, password recovery, external bank data, inventory/COGS, automatic transfers, or actual savings claims. No real financial/voice data. Private ledger routes disabled on public hosts by default. Do not enable the public persistence override until a secure durable environment is configured and reviewed. Paid AI endpoints retain the existing private demo access gate on public hosts. Browser visual and microphone interaction tests are not verified here. Live Sarvam calls are not run in this environment. Forecast is an explicitly qualified scenario, not guaranteed. Corrections are reversal + replacement; no silent edits. One business per account; balance checks are cumulative, not historical per-day balances.
-
-## Contribution handoff
-See docs/CONTRIBUTIONS.md and docs/MILESTONE.md. Use separate feature branches and real reviewed contributions. This ZIP is an assisted-development baseline; no future-dated commits, deployment or public repository changes were made.
-
-## Scoring-aligned revision
-Ten Indian-language choices plus English, deterministic native-language summaries, and a working in-memory public sample flow for manually reviewed transactions. See [scoring evidence checklist](docs/SCORING-CHECKLIST.md) and [demo plan](docs/DEMO-AND-POSTS.md). Use synthetic data only. The public workspace is ephemeral and does not require an API key. Live paid calls remain gated; sample mode never calls Sarvam.
-
-New live features: Sarvam Translate (reviewable summary), Sarvam Prism (optional expense category suggestion) and Document AI (single PNG/JPEG mock receipt, ≤2 MiB). Use expense note with Prism; in Voice & text scan a receipt, review text, specify actual transaction type and payment mode, then extract. No automatic posting. Receipt is transmitted to Sarvam only on explicit click; provider retention terms apply. Live results are unverified; call budget counts endpoint requests rather than exact provider costs.
-
-Run frontend tests using `node --test src/*.test.js`; run the opt-in live test command only when authorized to consume credits. Use [docs/SCORING-CHECKLIST.md](docs/SCORING-CHECKLIST.md) for unverified items.
-
-### Extended live scoring test
-With a privately configured API key and backend running, authorize a small live smoke run first:
+## Tests
+Backend: `python -m unittest discover -s tests -v` (venv Python). Frontend: `node --test src/*.test.js` and `npm run build`. CI workflow included.
+For separately authorized live tests, with backend running and a new key:
 ```powershell
-python live_score_check.py --language te-IN --run
+.\.venv\Scripts\python.exe live_score_check.py --language te-IN --extra --run
 ```
-Run from backend with venv Python. Add more `--language` choices or omit them to test all eleven (up to 33 core paid requests). Checkpoint 04 additionally checks translation and Prism, with optional `--receipt path-to-synthetic.png` for Document AI. Verify provider costs/credits beforehand, and manually assess native transcripts, speech and translations. The report verifies live endpoints, not all language accuracy. Do not submit mock logs as real evidence.
+Optional synthetic receipt: `--receipt path-to-sample.png`. Live calls spend credits. Run languages selectively and validate transcript/audio/translation with native speakers. Reports are not proof of language accuracy without human review. Never publish raw private audio or credentials.
+
+## Safety and limitations
+Prototype, not financial advice or a bank balance display. Amounts use integer paise; user-reviewed transactions, append-only reversal and deterministic calculations. Private account uses SQLite/local disk and in-memory browser authentication; no secure durable production deployment, password recovery, external bank integration, inventory/COGS or automated transfers. Public sample data is synthetic and ephemeral. Public live AI access needs a private gate. Provider data handling applies; do not send real documents or audio during public judging. Browser audio depends on device support; microphone needs HTTPS or localhost. Native action labels cover the guided workflow; some technical/authentication/advanced labels are English, and translations require native review. No field usability study has been performed.
+
+## Hackathon evidence
+See [scoring checklist](docs/SCORING-CHECKLIST.md), [demo and posts](docs/FINAL-DEMO.md), [contribution guidance](docs/CONTRIBUTIONS.md), and test outputs under docs. Eight meaningful Sarvam adapters are implemented; live provider success, organizer acceptance, real deployment, demo video, social posts and feedback are not claimed. Remaining three products require legitimate separate platform setup. No future-dated commits or deployment were made. Final submission remains separate from progress posts.
+
+## Verification status
+Backend and frontend automated tests and the frontend production build passed during final merge validation. Browser smoke execution was blocked by the missing Chromium executable in the test environment; see docs/browser-test-status.txt. Live calls were not run. No claim of 100% coverage, certified accessibility or guaranteed hackathon points.

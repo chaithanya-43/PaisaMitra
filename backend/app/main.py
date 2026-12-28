@@ -13,7 +13,7 @@ from .sarvam import Sarvam, MissingKey, ProviderError
 from .ledger_store import router as ledger_router, persistent_enabled
 from .insights import router as insights_router
 
-app = FastAPI(title="PaisaMitra", version="0.4.0", description="Checkpoint 04 — explainable business insights.")
+app = FastAPI(title="PaisaMitra", version="1.0.0", description="Final release candidate — guided voice-first bookkeeping.")
 app.include_router(ledger_router)
 app.include_router(insights_router)
 MAX_AUDIO = 5 * 1024 * 1024
@@ -49,7 +49,7 @@ def provider_failure(request, exc):
 
 @app.get("/health")
 def health(ai: Sarvam = Depends(provider)):
-    return {"status": "ok", "checkpoint": 4, "sarvam_configured": bool(ai.key),
+    return {"status": "ok", "checkpoint": 6, "sarvam_configured": bool(ai.key),
             "persistence": persistent_enabled(), "access_required": hosted()}
 
 @app.post("/api/v1/drafts/validate")
@@ -115,6 +115,51 @@ def receipt(image: UploadFile = File(...), language: Language = Form(...), ai: S
         return {"text":ai.receipt(raw,mime,language),"saved":False}
     finally:
         image.file.close()
+
+@app.post("/api/v1/ai/dictate", dependencies=[Depends(ai_access)])
+def dictate(audio: UploadFile = File(...), language: Language = Form(...), ai: Sarvam = Depends(provider)):
+    try:
+        if audio.content_type not in {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/webm", "audio/mp4", "audio/ogg"}:
+            raise HTTPException(415, "Unsupported audio type")
+        raw = audio.file.read(MAX_AUDIO + 1)
+        if not raw:
+            raise HTTPException(400, "Empty audio")
+        if len(raw) > MAX_AUDIO:
+            raise HTTPException(413, "Audio exceeds 5 MiB")
+        if audio.content_type in {"audio/wav", "audio/x-wav"}:
+            try:
+                with wave.open(io.BytesIO(raw), "rb") as clip:
+                    if not clip.getnframes():
+                        raise HTTPException(400, "Empty audio")
+                    if clip.getnframes() / clip.getframerate() > 30:
+                        raise HTTPException(413, "Audio exceeds 30 seconds")
+            except (wave.Error, EOFError, ZeroDivisionError):
+                raise HTTPException(400, "Invalid WAV")
+        return ai.dictate(raw, audio.content_type, language)
+    finally:
+        audio.file.close()
+
+class SecondOpinion(ExtractRequest):
+    draft: Draft
+
+@app.post("/api/v1/ai/second-opinion", dependencies=[Depends(ai_access)])
+def second_opinion(req: SecondOpinion, ai: Sarvam = Depends(provider)):
+    other = ai.second_opinion(ExtractRequest(
+        text=req.text, language=req.language, reference_date=req.reference_date
+    ))
+
+    def normalized(draft):
+        return sorted(
+            (event.kind.value, event.amount_paise, event.date.isoformat(), (event.party or "").strip().casefold())
+            for event in draft.events
+        )
+
+    return {
+        "agrees": not req.draft.questions and not other.questions and normalized(req.draft) == normalized(other),
+        "saved": False,
+        "model": "gemma4",
+        "review_required": True,
+    }
 
 # Serve the actual React build on the same origin in production.
 static = Path(__file__).resolve().parents[2] / "frontend" / "dist"

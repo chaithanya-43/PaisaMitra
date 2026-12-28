@@ -7,6 +7,7 @@ import { format, labels, today } from './ledger.js';
 import { api } from './api.js';
 import Capture from './Capture.jsx';
 import Insights from './Insights.jsx';
+import Guide, { Welcome } from './Guide.jsx';
 import './style.css';
 
 const STATIC = import.meta.env.VITE_STATIC_DEMO === '1';
@@ -597,6 +598,9 @@ function App() {
   const [demoEntries, setDemoEntries] = useState([]);
   const [session, setSession] = useState(readSavedSession);
   const [demo, setDemo] = useState(false);
+  const [language, setLanguage] = useState(() => readSavedSession()?.account?.language || 'te-IN');
+  const [showLogin, setShowLogin] = useState(false);
+  const [guided, setGuided] = useState(true);
   const [page, setPage] = useState('overview');
   const [data, setData] = useState(null);
   const [entries, setEntries] = useState([]);
@@ -651,10 +655,20 @@ function App() {
   function login(s) {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
     setSession(s);
+    setLanguage(s.account?.language || 'te-IN');
     setUiLang(s.account?.language === 'te-IN' ? 'te-IN' : 'en-IN');
     setDemo(false);
+    setGuided(true);
+    setShowLogin(false);
     setPage('overview');
     setData(null);
+  }
+
+  function startDemo() {
+    setDemoEntries(initialDemoEntries());
+    setDemo(true);
+    setGuided(true);
+    setPage('overview');
   }
 
   async function logout() {
@@ -670,6 +684,8 @@ function App() {
     setEntries([]);
     setPrefill(null);
     setError('');
+    setGuided(true);
+    setShowLogin(false);
   }
 
   async function reverse(e, reason) {
@@ -687,17 +703,43 @@ function App() {
     setUiLang(prev => (prev === 'te-IN' ? 'en-IN' : 'te-IN'));
   }
 
+  async function guidedSave(draft, batch_id) {
+    if (demo) {
+      setDemoEntries(previous => appendDemo(previous, draft));
+      return;
+    }
+    await api('/api/v1/ledger/confirm', { token, method: 'POST', body: { draft, batch_id } });
+    await refresh();
+  }
+
   if (!token && !demo) {
+    if (showLogin) {
+      return (
+        <>
+          <button type="button" className="guide-secondary" onClick={() => setShowLogin(false)}>
+            ← Choose language
+          </button>
+          <SignIn onLogin={login} uiLang={uiLang} onToggleUiLang={toggleUiLang} onDemo={startDemo} />
+        </>
+      );
+    }
     return (
-      <SignIn
-        onLogin={login}
-        uiLang={uiLang}
-        onToggleUiLang={toggleUiLang}
-        onDemo={() => {
-          setDemoEntries(initialDemoEntries());
-          setDemo(true);
-          setPage('overview');
-        }}
+      <Welcome lang={language} onLang={setLanguage} onDemo={startDemo} onPrivate={() => setShowLogin(true)} />
+    );
+  }
+
+  if (guided) {
+    return (
+      <Guide
+        lang={language}
+        onLang={setLanguage}
+        token={token}
+        demo={demo}
+        entries={entries}
+        data={data}
+        onSave={guidedSave}
+        onExit={logout}
+        onAdvanced={() => setGuided(false)}
       />
     );
   }
@@ -734,6 +776,9 @@ function App() {
             <small>{t.yourBusiness}</small>
             <strong>{demo ? 'Sample business' : account.business}</strong>
           </div>
+          <button type="button" className="secondary" onClick={() => setGuided(true)}>
+            ← Easy mode
+          </button>
           <span className="status">{demo ? t.illustrativeDemo : t.localWorkspace}</span>
         </header>
         {demo && (
@@ -758,7 +803,7 @@ function App() {
             initialLanguage={account?.language}
           />
         ) : page === 'insights' ? (
-          <Insights token={token} demo={demo} language={account?.language} uiLang={uiLang} />
+          <Insights token={token} demo={demo} entries={entries} language={account?.language} uiLang={uiLang} />
         ) : page === 'history' ? (
           <History
             entries={entries}

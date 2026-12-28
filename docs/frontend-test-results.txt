@@ -1,20 +1,25 @@
-✔ decimal money exact to paise (28.476383ms)
-✔ reject bad or excessive amount (9.370324ms)
-✔ sample totals (514.307217ms)
-✔ credit collection not revenue (38.008939ms)
-✔ invalid party and invalid date (48.48094ms)
-✔ spoken summary uses calculated amounts and no saved claim (15.654654ms)
-✔ ten Indian languages plus English, deterministic speech (365.990589ms)
-✔ public sample records in memory and updates total (22.296536ms)
-✔ sample cannot overpay outstanding balance (1.636185ms)
-ℹ tests 9
+✔ all 11 languages cover every guided action (45.073097ms)
+✔ keypad supports deletion and decimal limit (19.352587ms)
+✔ manual wizard cash sale/expense and review (284.966926ms)
+✔ clarification prevents confirmation (1.551639ms)
+✔ sample intelligence derives from records and changes (33.509663ms)
+✔ decimal money exact to paise (18.111889ms)
+✔ reject bad or excessive amount (0.914745ms)
+✔ sample totals (206.729606ms)
+✔ credit collection not revenue (0.76275ms)
+✔ invalid party and invalid date (1.45556ms)
+✔ spoken summary uses calculated amounts and no saved claim (1.195392ms)
+✔ ten Indian languages plus English, deterministic speech (152.397193ms)
+✔ public sample records in memory and updates total (10.23405ms)
+✔ sample cannot overpay outstanding balance (7.527494ms)
+ℹ tests 14
 ℹ suites 0
-ℹ pass 9
+ℹ pass 14
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 8888.924348
+ℹ duration_ms 1372.854332
 npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
 
 > paisamitra@0.2.0 build
@@ -22,13 +27,13 @@ npm warn Unknown env config "http-proxy". This will stop working in the next maj
 
 vite v7.3.8 building client environment for production...
 transforming...
-✓ 30 modules transformed.
+✓ 34 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                   0.36 kB │ gzip:  0.26 kB
-dist/assets/index-DmoljLSP.css    9.77 kB │ gzip:  3.04 kB
-dist/assets/index-BbMDMYqZ.js   259.48 kB │ gzip: 81.11 kB
-✓ built in 48.01s
+dist/assets/index-Dc2nYk3y.css   19.20 kB │ gzip:  5.17 kB
+dist/assets/index-HZLdwyUw.js   291.70 kB │ gzip: 91.87 kB
+✓ built in 5.72s
 npm notice
 npm notice New major version of npm available! 11.21.3 -> 12.2.3
 npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
