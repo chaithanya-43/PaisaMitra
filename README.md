@@ -1,50 +1,50 @@
-# PaisaMitra — Checkpoint 02
-Team: **404 NOT FOUND** | Sarvam Year-End Hackathon | Save More Money
+# PaisaMitra — Final hackathon release
+**Team 404 NOT FOUND · Sarvam AI Year-End Hackathon**
 
-Voice-first bookkeeping for Indian micro-businesses. This checkpoint is an engineering foundation, not production financial software.
+Voice-first bookkeeping for Indian small businesses. Turn spoken, typed or receipt-based transaction details into a reviewable draft. One action per screen, native-language action labels, a large keypad, audio guidance, explicit confirmation, and an optional advanced workspace. No AI output is posted to the ledger without confirmation.
 
-## Run locally (Windows PowerShell)
-From the extracted root:
+## Start on Windows (PowerShell)
+Extract into a new directory. From the project root:
 ```powershell
 cd backend
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-# Optional: set your API key in this terminal ONLY; do not commit it.
-# $env:SARVAM_API_KEY = "your-local-key"
+# Optional: set a fresh Sarvam API key only in this terminal.
+# $env:SARVAM_API_KEY = "YOUR_NEW_KEY"
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-A second terminal:
+Open a second terminal from the project root:
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
-Open http://127.0.0.1:5173. Open http://127.0.0.1:8000/docs for API testing. On Linux/macOS use python3 and .venv/bin/python instead.
-Use synthetic sample business data only. The server has no authentication or production rate limiting yet; never bind it to a public interface. No local ledger persistence, no raw audio intentionally stored by the application. Audio uploads can be temporarily spooled by the web framework; the upload is closed after processing. Sarvam receives voice/text when configured; review its terms and privacy before processing real data.
+Open http://127.0.0.1:5173. Choose a language, try synthetic sample money or create a private local test account. If port 8000 or node_modules is locked, stop the old project server, close other terminals running it and retry. Never commit the API key. Rotate any previously exposed key.
 
-## Test
-From backend: run `python -m unittest discover -s tests -v`. From frontend: `npm run build` after installing packages.
-API tests use an injected mock transport and never spend credits. Live Sarvam calls are not tested yet.
-See docs/CHECKPOINT-02.md for evidence, contracts, and handoff. Proposed SQL is not yet deployed.
+## What to try
+1. Choose Telugu or English, listen (where a compatible voice is installed), start sample mode.
+2. Record money → cash sale → ₹500 → skip note → review → save → my money. The sample totals update.
+3. Credit sale → enter a customer → review; then record a customer payment. Repayment is not new revenue.
+4. Speak or upload a short recording → Saaras or Dictate → check transcript → extract through 105B → optionally verify via Token Factory → check amounts → save.
+5. Open More tools for existing ledger, expense classification, editable receipt OCR, translated summaries, history, reversal, export, and insights. The private local account supports persistent SQLite; sample mode is temporary.
+6. Listen to the summary using a configured Bulbul backend or an installed browser voice. No automatic fallback to a wrong language.
 
-## Checkpoint 02.1 completion
-The frontend now includes microphone recording (up to 29 seconds, converted to PCM WAV), transcript review, draft correction, sample transactions, and Bulbul audio playback of deterministic draft totals. No transactions are persisted. Run all local automated checks:
+## Public demo
+Vercel: import the existing public GitHub repository (not clone a new repo), select the intended production branch, set Root Directory to `frontend`, and use the included `vercel.json`. Deploy. The static Vite version uses sample/manual workflows without credentials, not real Sarvam voice calls. Verify the URL from a phone/incognito session before submitting. For real AI use the Docker/Render backend with `PAISAMITRA_PUBLIC=1`, limited calls and a strong private `PAISAMITRA_DEMO_ACCESS` secret; set `SARVAM_API_KEY` as a server-side secret. Do not expose local ledger persistence publicly. Hosting is not performed by this ZIP.
+
+## Tests
+Backend: `python -m unittest discover -s tests -v` (venv Python). Frontend: `node --test src/*.test.js` and `npm run build`. CI workflow included.
+For separately authorized live tests, with backend running and a new key:
 ```powershell
-cd backend
-.\.venv\Scripts\python.exe -m unittest discover -s tests -v
-cd ../frontend
-node --test src/ledger.test.js
-npm run build
+.\.venv\Scripts\python.exe live_score_check.py --language te-IN --extra --run
 ```
+Optional synthetic receipt: `--receipt path-to-sample.png`. Live calls spend credits. Run languages selectively and validate transcript/audio/translation with native speakers. Reports are not proof of language accuracy without human review. Never publish raw private audio or credentials.
 
-## Real provider tests
-With the backend running and a local Sarvam key set, in another terminal:
-```powershell
-cd backend
-.\.venv\Scripts\python.exe live_smoke.py --run
-```
-Five checks use synthetic text and synthesized audio, spend credits, and output only status and latency in live-test-results.json. No automatic retry; results must be inspected before claiming products used. The Saaras check uses synthetic speech, not a real microphone test. For human voice, record short Telugu/English/Hindi clips using the UI; verify transcription, extracted events and spoken totals manually. If a provider fails, check model availability, key/credits, and official docs. Never paste a key into a chat, repository, or frontend.
+## Safety and limitations
+Prototype, not financial advice or a bank balance display. Amounts use integer paise; user-reviewed transactions, append-only reversal and deterministic calculations. Private account uses SQLite/local disk and in-memory browser authentication; no secure durable production deployment, password recovery, external bank integration, inventory/COGS or automated transfers. Public sample data is synthetic and ephemeral. Public live AI access needs a private gate. Provider data handling applies; do not send real documents or audio during public judging. Browser audio depends on device support; microphone needs HTTPS or localhost. Native action labels cover the guided workflow; some technical/authentication/advanced labels are English, and translations require native review. No field usability study has been performed.
 
-## Hosted deployment
-The Dockerfile serves FastAPI and the built React app on one origin. render.yaml is a suggested configuration, not proof of deployment. Create a private GitHub repository deployment (or grant the host access), choose the Docker web service, confirm the current free plan is available, configure SARVAM_API_KEY and a random PAISAMITRA_DEMO_ACCESS code (minimum 16 characters) in the hosting secret dashboard. Keep PAISAMITRA_PUBLIC=1. The app permits public manual previews but requires the private demo code for AI endpoints. The default 30-call in-process cap resets on server restart; it is not a credit guarantee. Use provider quotas and disable live AI if needed. Never deploy this preview for real business data; database/auth/production abuse prevention are Checkpoint 03.
-To build a static sample-only preview: use VITE_STATIC_DEMO=1 at build time. It runs manual accounting in the browser and explicitly disables real AI.
+## Hackathon evidence
+See [scoring checklist](docs/SCORING-CHECKLIST.md), [demo and posts](docs/FINAL-DEMO.md), [contribution guidance](docs/CONTRIBUTIONS.md), and test outputs under docs. Eight meaningful Sarvam adapters are implemented; live provider success, organizer acceptance, real deployment, demo video, social posts and feedback are not claimed. Remaining three products require legitimate separate platform setup. No future-dated commits or deployment were made. Final submission remains separate from progress posts.
+
+## Verification status
+44 backend automated tests and 14 frontend automated tests passed, and both Vite production build modes compiled. Browser smoke execution was blocked by the missing Chromium executable in the test environment; see docs/browser-test-status.txt. Live calls were not run. No claim of 100% coverage, certified accessibility or guaranteed hackathon points.

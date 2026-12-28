@@ -9,3 +9,6 @@ dist/
 *.sqlite*
 
 live-test-results.json
+
+backend/data/
+*.sqlite3*

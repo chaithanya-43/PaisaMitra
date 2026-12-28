@@ -28,7 +28,7 @@ class Foundation(unittest.TestCase):
     def post(self, events, questions=None):
         return self.client.post("/api/v1/drafts/validate", json={"events": events, "questions": questions or []})
     def test_health(self):
-        self.assertEqual(self.client.get("/health").json()["checkpoint"], 3)
+        self.assertEqual(self.client.get("/health").json()["checkpoint"], 6)
     def test_accounting_all_kinds(self):
         r = self.post([event("cash_sale",1000),event("credit_sale",2000,"A"),
           event("cash_purchase",300),event("credit_purchase",400,"B"),event("expense",50),

@@ -19,6 +19,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--base-url",default="http://127.0.0.1:8000")
     p.add_argument("--language",choices=PHRASES,action="append",help="Repeat for each desired language; default all 11")
+    p.add_argument("--extra",action="store_true",help="Test Dictate and Token Factory once on the first selected language (two extra calls)")
     p.add_argument("--receipt",type=Path,help="Optional synthetic PNG or JPEG receipt (checkpoint 04)")
     p.add_argument("--run",action="store_true",help="Authorize billable calls (three per language, plus optional extra products)")
     p.add_argument("--output",type=Path,default=Path("live-test-results.json"))
@@ -35,19 +36,25 @@ def main():
             except Exception as e:status="FAIL";reason=type(e).__name__
             results.append({"test":name,"status":status,"reason":reason,"elapsed_ms":round((time.monotonic()-start)*1000)})
             print(name,status,reason,flush=True)
-        for lang in args.language or PHRASES:
+        for idx,lang in enumerate(args.language or PHRASES):
             phrase=PHRASES[lang];audio={}
             def extract():
-                r=c.post("/api/v1/ai/extract",json={"text":phrase,"language":lang,"reference_date":date.today().isoformat()});r.raise_for_status();j=r.json()
+                r=c.post("/api/v1/ai/extract",json={"text":phrase,"language":lang,"reference_date":date.today().isoformat()});r.raise_for_status();j=r.json();audio["draft"]=j["draft"]
                 assert j["status"]=="preview_only" and not j["saved"]
                 assert all(j["totals"][key]==value for key,value in {"sales_paise":50000,"expenses_paise":10000,"cash_change_paise":40000}.items())
             def speak():
                 r=c.post("/api/v1/ai/speak",json={"text":phrase,"language":lang});r.raise_for_status();assert r.content[:4]==b"RIFF";audio["wav"]=r.content
             def stt():
-                assert audio
+                assert "wav" in audio
                 r=c.post("/api/v1/ai/transcribe",files={"audio":("sample.wav",audio["wav"],"audio/wav")},data={"language":lang});r.raise_for_status();assert r.json()["transcript"].strip()
                 # Response presence only; native speaker must verify verbatim transcript & audio independently.
             check("105B totals "+lang,extract);check("Bulbul audio "+lang,speak);check("Saaras nonempty transcript "+lang,stt)
+            if args.extra and idx==0:
+                def dictate():
+                    r=c.post("/api/v1/ai/dictate",files={"audio":("sample.wav",audio["wav"],"audio/wav")},data={"language":lang});r.raise_for_status();assert r.json()["text"].strip()
+                def second():
+                    r=c.post("/api/v1/ai/second-opinion",json={"text":phrase,"language":lang,"reference_date":date.today().isoformat(),"draft":audio["draft"]});r.raise_for_status();assert r.json()["agrees"] is True
+                check("Dictate "+lang,dictate);check("Token Factory agreement "+lang,second)
         if h["checkpoint"]>=4:
             def trans():
                 r=c.post("/api/v1/ai/translate",json={"text":"Recorded cash sales 500 rupees.","language":"te-IN"});r.raise_for_status();assert r.json()["translation"].strip()

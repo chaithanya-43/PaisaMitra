@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: paisamitra-checkpoint02
+    name: paisamitra
     runtime: docker
     plan: free
     healthCheckPath: /health

@@ -7,12 +7,15 @@ from pathlib import Path
 from fastapi import FastAPI, File, Form, UploadFile, HTTPException, Depends, Header
 from fastapi.responses import Response, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from .contracts import Draft, ExtractRequest, Language, SpeakRequest, preview
+from pydantic import Field
+from .contracts import StrictModel, Draft, ExtractRequest, Language, SpeakRequest, preview
 from .sarvam import Sarvam, MissingKey, ProviderError
 from .ledger_store import router as ledger_router, persistent_enabled
+from .insights import router as insights_router
 
-app = FastAPI(title="PaisaMitra", version="0.3.0", description="Checkpoint 03 — local private ledger.")
+app = FastAPI(title="PaisaMitra", version="1.0.0", description="Final release candidate — guided voice-first bookkeeping.")
 app.include_router(ledger_router)
+app.include_router(insights_router)
 MAX_AUDIO = 5 * 1024 * 1024
 _budget_lock = threading.Lock()
 _calls = 0
@@ -46,7 +49,7 @@ def provider_failure(request, exc):
 
 @app.get("/health")
 def health(ai: Sarvam = Depends(provider)):
-    return {"status": "ok", "checkpoint": 3, "sarvam_configured": bool(ai.key),
+    return {"status": "ok", "checkpoint": 6, "sarvam_configured": bool(ai.key),
             "persistence": persistent_enabled(), "access_required": hosted()}
 
 @app.post("/api/v1/drafts/validate")
@@ -83,6 +86,63 @@ def transcribe(audio: UploadFile = File(...), language: Language = Form(...), ai
 @app.post("/api/v1/ai/speak", dependencies=[Depends(ai_access)])
 def speak(req: SpeakRequest, ai: Sarvam = Depends(provider)):
     return Response(ai.speak(req), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+class TranslationRequest(StrictModel):
+    text: str = Field(min_length=1,max_length=2000)
+    language: Language
+
+class ClassificationRequest(StrictModel):
+    text: str = Field(min_length=1,max_length=300)
+
+@app.post("/api/v1/ai/translate", dependencies=[Depends(ai_access)])
+def translate(req: TranslationRequest, ai: Sarvam = Depends(provider)):
+    return {"translation":ai.translate(req.text,req.language),"saved":False}
+
+@app.post("/api/v1/ai/classify", dependencies=[Depends(ai_access)])
+def classify(req: ClassificationRequest, ai: Sarvam = Depends(provider)):
+    return ai.classify(req.text)
+
+@app.post("/api/v1/ai/receipt", dependencies=[Depends(ai_access)])
+def receipt(image: UploadFile = File(...), language: Language = Form(...), ai: Sarvam = Depends(provider)):
+    try:
+        mime=image.content_type
+        if mime not in {"image/png","image/jpeg"}:
+            raise HTTPException(415,"Use a single PNG or JPEG receipt")
+        raw=image.file.read(2*1024*1024+1)
+        if len(raw)>2*1024*1024: raise HTTPException(413,"Receipt exceeds 2 MiB")
+        if not (raw.startswith(b"\x89PNG\r\n\x1a\n") if mime=="image/png" else raw.startswith(b"\xff\xd8\xff")):
+            raise HTTPException(400,"Invalid image signature")
+        return {"text":ai.receipt(raw,mime,language),"saved":False}
+    finally:
+        image.file.close()
+
+@app.post("/api/v1/ai/dictate", dependencies=[Depends(ai_access)])
+def dictate(audio: UploadFile = File(...), language: Language = Form(...), ai: Sarvam = Depends(provider)):
+    try:
+        if audio.content_type not in {"audio/wav","audio/x-wav","audio/mpeg","audio/webm","audio/mp4","audio/ogg"}:
+            raise HTTPException(415,"Unsupported audio type")
+        raw=audio.file.read(MAX_AUDIO+1)
+        if not raw: raise HTTPException(400,"Empty audio")
+        if len(raw)>MAX_AUDIO: raise HTTPException(413,"Audio exceeds 5 MiB")
+        if audio.content_type in {"audio/wav","audio/x-wav"}:
+            try:
+                with wave.open(io.BytesIO(raw),"rb") as clip:
+                    if not clip.getnframes():raise HTTPException(400,"Empty audio")
+                    if clip.getnframes()/clip.getframerate()>30:raise HTTPException(413,"Audio exceeds 30 seconds")
+            except (wave.Error,EOFError,ZeroDivisionError):raise HTTPException(400,"Invalid WAV")
+        return ai.dictate(raw,audio.content_type,language)
+    finally:
+        audio.file.close()
+
+class SecondOpinion(ExtractRequest):
+    draft: Draft
+
+@app.post("/api/v1/ai/second-opinion", dependencies=[Depends(ai_access)])
+def second_opinion(req: SecondOpinion, ai: Sarvam = Depends(provider)):
+    other=ai.second_opinion(ExtractRequest(text=req.text,language=req.language,reference_date=req.reference_date))
+    def normalized(d):
+        return sorted((e.kind.value,e.amount_paise,e.date.isoformat(),(e.party or "").strip().casefold()) for e in d.events)
+    return {"agrees":not req.draft.questions and not other.questions and normalized(req.draft)==normalized(other),"saved":False,"model":"gemma4","review_required":True}
 
 # Serve the actual React build on the same origin in production.
 static = Path(__file__).resolve().parents[2] / "frontend" / "dist"

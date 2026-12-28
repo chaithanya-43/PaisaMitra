@@ -49,3 +49,11 @@ class LedgerTests(unittest.TestCase):
     def test_public_disabled(self):
         with patch.dict(os.environ,{"PAISAMITRA_PUBLIC":"1","PAISAMITRA_PERSISTENCE_APPROVED":"0"}):
             self.assertEqual(self.c.get("/api/v1/ledger/me",headers=self.a).status_code,503)
+
+    def test_insights_api_isolation(self):
+        self.assertEqual(self.c.get("/api/v1/insights").status_code,401)
+        self.assertEqual(self.confirm([self.ev()]).status_code,200)
+        self.assertEqual(self.c.get("/api/v1/insights",headers=self.b).json()["totals"]["sales_paise"],0)
+        r=self.c.post("/api/v1/insights/query",headers=self.a,json={"intent":"sales"})
+        self.assertEqual(r.json()["amount_paise"],10000)
+        self.assertEqual(self.c.post("/api/v1/insights/query",headers=self.a,json={"intent":"unknown"}).status_code,422)

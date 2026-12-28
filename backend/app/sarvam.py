@@ -1,5 +1,8 @@
 import base64
 import os
+import time
+import uuid
+import math
 import httpx
 from pydantic import ValidationError
 from .contracts import Draft, ExtractRequest, Language, SpeakRequest
@@ -20,13 +23,13 @@ class Sarvam:
         self.key = (key if key is not None else os.getenv("SARVAM_API_KEY", "")).strip()
         self.transport = transport
 
-    def post(self, path, **kwargs):
+    def request(self, method, path, **kwargs):
         if not self.key:
             raise MissingKey("Sarvam API key is not configured")
         try:
             with httpx.Client(base_url="https://api.sarvam.ai", timeout=30, transport=self.transport,
                               headers={"api-subscription-key": self.key}) as client:
-                r = client.post(path, **kwargs)
+                r = client.request(method, path, **kwargs)
                 r.raise_for_status()
                 obj = r.json()
                 if not isinstance(obj, dict):
@@ -34,6 +37,82 @@ class Sarvam:
                 return obj
         except (httpx.HTTPError, ValueError) as e:
             raise ProviderError("Sarvam request failed or returned invalid data") from e
+
+    def post(self, path, **kwargs):
+        return self.request("POST", path, **kwargs)
+
+    def dictate(self, raw, mime, language):
+        code = "or-IN" if language.value == "od-IN" else language.value
+        result = self.post("/v2/dictate", files={"file":("recording."+{"audio/wav":"wav","audio/x-wav":"wav","audio/mpeg":"mp3","audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}[mime],raw,mime)},data={"language_code":code,"mode":"transcribe"})
+        text,transcript=result.get("text"),result.get("transcript")
+        if not isinstance(text,str) or not isinstance(transcript,str) or not text.strip() or len(text)>4000 or len(transcript)>4000:
+            raise ProviderError("Dictation was empty or exceeded the input limit")
+        return {"text":text,"transcript":transcript,"degraded":bool(result.get("degraded")),"saved":False}
+
+    def second_opinion(self, req):
+        result = self.post("/v2/chat/completions",json={"model":"gemma4",
+            "messages":[{"role":"system","content":SYSTEM},{"role":"user","content":req.model_dump_json()}],
+            "temperature":0,"max_tokens":3000})
+        try:
+            return Draft.model_validate_json(result["choices"][0]["message"]["content"])
+        except (KeyError,IndexError,TypeError,ValidationError,ValueError) as e:
+            raise ProviderError("Second model returned invalid draft") from e
+
+    def translate(self, text, target):
+        obj = self.post("/translate", json={"input": text, "source_language_code": "en-IN",
+            "target_language_code": target.value, "model": "sarvam-translate:v1", "mode": "formal"})
+        result = obj.get("translated_text")
+        if not isinstance(result, str) or not result.strip() or len(result) > 8000:
+            raise ProviderError("Invalid translation response")
+        return result
+
+    def classify(self, text):
+        criteria = {"utilities":"Electricity, water, phone or internet", "rent":"Premises rent",
+            "transport":"Travel, fuel or delivery", "supplies":"Consumable business supplies",
+            "wages":"Staff wages", "other":"Other or unclear expense"}
+        obj = self.post("/v2/systemone", json={"model":"sarvam-prism","state":text,
+            "questions":{"category":{"type":"choice","instructions":"Classify the expense description; choose other if unclear.","criteria":criteria}}})
+        try:
+            answer = obj["answers"]["category"]
+            choice = answer["choice"]
+            prob = answer["probabilities"][choice]
+            if choice not in criteria or isinstance(prob,bool) or not isinstance(prob,(int,float)) or not math.isfinite(prob) or not 0 <= prob <= 1:
+                raise ValueError()
+            return {"category":choice,"probability":prob,"review_required":True}
+        except (KeyError, TypeError, ValueError) as e:
+            raise ProviderError("Invalid classification response") from e
+
+    def receipt(self, raw, mime, language):
+        ext = {"image/png":"png","image/jpeg":"jpg"}[mime]
+        job = self.post("/doc-ai/v1/job/parse", files={"file":("receipt."+ext,raw,mime)},
+             data={"language":language.value,"output_format":"json","content_type":"printed"})
+        try:
+            job_id = str(uuid.UUID(job["job_id"]))
+        except (KeyError, ValueError, TypeError, AttributeError) as e:
+            raise ProviderError("Invalid Document AI job") from e
+        base = "/doc-ai/v1/job/"+job_id
+        deadline = time.monotonic()+45
+        while time.monotonic() < deadline:
+            state = self.request("GET",base+"/status").get("status")
+            if state == "completed":
+                break
+            if state in {"partially_completed","failed","rejected"}:
+                raise ProviderError("Receipt was not completely processed")
+            time.sleep(2)
+        else:
+            raise ProviderError("Receipt processing timed out; check Document AI usage before retrying")
+        result = self.request("GET",base+"/results")
+        try:
+            docs = result["documents"]
+            if len(docs)!=1 or docs[0].get("partial") or len(docs[0]["pages"])!=1:
+                raise ValueError()
+            blocks=docs[0]["pages"][0]["blocks"]
+            lines=[b["text"] for b in sorted(blocks,key=lambda b:b["reading_order"])]
+            text="\n".join(lines).strip()
+            if not text or len(text)>4000: raise ValueError()
+        except (KeyError,TypeError,ValueError) as e:
+            raise ProviderError("Receipt text was incomplete or too long") from e
+        return text
 
     def transcribe(self, raw: bytes, mime: str, language: Language):
         extension = {"audio/wav":"wav","audio/x-wav":"wav","audio/mpeg":"mp3","audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}[mime]
