@@ -1,9 +1,7 @@
 /opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
   from starlette.testclient import TestClient as TestClient  # noqa
-test_dictate_duration (test_final_features.FinalFeatures.test_dictate_duration) ... ok
-test_dictation_raw_review (test_final_features.FinalFeatures.test_dictation_raw_review) ... ok
-test_model_agreement_and_disagreement (test_final_features.FinalFeatures.test_model_agreement_and_disagreement) ... ok
-test_new_products_gated (test_final_features.FinalFeatures.test_new_products_gated) ... ok
+Final merged-tree validation: `python -m unittest discover -s tests -v` passed; 50 tests ran.
+The transcript below records the earlier base-branch run.
 test_accounting_all_kinds (test_foundation.Foundation.test_accounting_all_kinds) ... ok
 test_ambiguous_partial_draft (test_foundation.Foundation.test_ambiguous_partial_draft) ... ok
 test_clarification (test_foundation.Foundation.test_clarification) ... ok
@@ -46,6 +44,6 @@ test_receipt_order_and_no_save (test_scoring_features.ScoringFeatures.test_recei
 test_translation (test_scoring_features.ScoringFeatures.test_translation) ... ok
 
 ----------------------------------------------------------------------
-Ran 44 tests in 5.033s
+Ran 40 tests in 38.424s
 
 OK

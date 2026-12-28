@@ -18,6 +18,19 @@ Output ONLY JSON with keys events and questions. Each event: kind, amount_paise 
 Kinds: cash_sale, credit_sale, cash_purchase, credit_purchase, expense, customer_payment, supplier_payment.
 A settlement is not a new sale or purchase. Require party for credit and settlements. Do not invent amounts, parties, dates or cash/credit status. Use reference_date only when date is omitted or explicitly today, and resolve relative days against it. For ambiguity, ask concise clarification questions in the selected language, omit uncertain events. Never write data, give advice or include extra keys. Keep at most 20 events and 10 questions."""
 
+def _strip_json_fences(text: str) -> str:
+    """Strip optional markdown code fences around a JSON payload."""
+    cleaned = text.strip()
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        if lines and lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].strip() == "```":
+            lines = lines[:-1]
+        cleaned = "\n".join(lines).strip()
+    return cleaned
+
+
 class Sarvam:
     def __init__(self, key=None, transport=None):
         self.key = (key if key is not None else os.getenv("SARVAM_API_KEY", "")).strip()
@@ -42,20 +55,33 @@ class Sarvam:
         return self.request("POST", path, **kwargs)
 
     def dictate(self, raw, mime, language):
+        extension = {"audio/wav": "wav", "audio/x-wav": "wav", "audio/mpeg": "mp3",
+                     "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg"}[mime]
         code = "or-IN" if language.value == "od-IN" else language.value
-        result = self.post("/v2/dictate", files={"file":("recording."+{"audio/wav":"wav","audio/x-wav":"wav","audio/mpeg":"mp3","audio/webm":"webm","audio/mp4":"m4a","audio/ogg":"ogg"}[mime],raw,mime)},data={"language_code":code,"mode":"transcribe"})
-        text,transcript=result.get("text"),result.get("transcript")
-        if not isinstance(text,str) or not isinstance(transcript,str) or not text.strip() or len(text)>4000 or len(transcript)>4000:
+        result = self.post(
+            "/v2/dictate",
+            files={"file": (f"recording.{extension}", raw, mime)},
+            data={"language_code": code, "mode": "transcribe"},
+        )
+        text, transcript = result.get("text"), result.get("transcript")
+        if (not isinstance(text, str) or not isinstance(transcript, str) or
+                not text.strip() or len(text) > 4000 or len(transcript) > 4000):
             raise ProviderError("Dictation was empty or exceeded the input limit")
-        return {"text":text,"transcript":transcript,"degraded":bool(result.get("degraded")),"saved":False}
+        return {"text": text, "transcript": transcript, "degraded": bool(result.get("degraded")), "saved": False}
 
     def second_opinion(self, req):
-        result = self.post("/v2/chat/completions",json={"model":"gemma4",
-            "messages":[{"role":"system","content":SYSTEM},{"role":"user","content":req.model_dump_json()}],
-            "temperature":0,"max_tokens":3000})
+        result = self.post("/v2/chat/completions", json={
+            "model": "gemma4",
+            "messages": [
+                {"role": "system", "content": SYSTEM},
+                {"role": "user", "content": req.model_dump_json()},
+            ],
+            "temperature": 0,
+            "max_tokens": 3000,
+        })
         try:
             return Draft.model_validate_json(result["choices"][0]["message"]["content"])
-        except (KeyError,IndexError,TypeError,ValidationError,ValueError) as e:
+        except (KeyError, IndexError, TypeError, ValidationError, ValueError) as e:
             raise ProviderError("Second model returned invalid draft") from e
 
     def translate(self, text, target):
@@ -130,7 +156,7 @@ class Sarvam:
                          {"role": "user", "content": req.model_dump_json()}],
             "temperature": 0.1, "max_tokens": 3000})
         try:
-            text = result["choices"][0]["message"]["content"]
+            text = _strip_json_fences(result["choices"][0]["message"]["content"])
             return Draft.model_validate_json(text)
         except (KeyError, IndexError, TypeError, ValidationError, ValueError) as e:
             raise ProviderError("AI output did not match the draft contract") from e
@@ -145,3 +171,34 @@ class Sarvam:
             return raw
         except (KeyError, IndexError, TypeError, ValueError) as e:
             raise ProviderError("Invalid speech response") from e
+
+    def classify_question(self, question: str, party_names: list[str]) -> tuple[str, str | None]:
+        """Map a natural-language question to a deterministic ledger intent without generating figures."""
+        allowed = (
+            "today_income, today_expenses, weekly_expenses, weekly_sales, monthly_categories, "
+            "highest_category, udhaar, suppliers, operating_surplus, cash, expenses, sales, briefing, party_due, unknown"
+        )
+        prompt = (
+            "You classify bookkeeping questions into an intent. Never invent numbers. "
+            f"Output ONLY JSON with keys 'intent' (one of: {allowed}) and 'party' (exact name from list or null). "
+            f"Known parties: {party_names[:30]}"
+        )
+        result = self.post("/v2/chat/completions", json={
+            "model": os.getenv("SARVAM_LLM_MODEL", "sarvam-105b"),
+            "messages": [{"role": "system", "content": prompt}, {"role": "user", "content": question}],
+            "temperature": 0.0, "max_tokens": 120})
+        try:
+            import json
+            raw = _strip_json_fences(result["choices"][0]["message"]["content"])
+            obj = json.loads(raw)
+            intent = obj.get("intent", "unknown")
+            party = obj.get("party")
+            if intent not in {
+                "today_income", "today_expenses", "weekly_expenses", "weekly_sales",
+                "monthly_categories", "highest_category", "udhaar", "suppliers",
+                "operating_surplus", "cash", "expenses", "sales", "briefing", "party_due", "unknown"
+            }:
+                return ("unknown", None)
+            return (intent, party if isinstance(party, str) else None)
+        except Exception:
+            return ("unknown", None)

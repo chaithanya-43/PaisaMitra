@@ -26,7 +26,7 @@ Open http://127.0.0.1:5173. Choose a language, try synthetic sample money or cre
 2. Record money → cash sale → ₹500 → skip note → review → save → my money. The sample totals update.
 3. Credit sale → enter a customer → review; then record a customer payment. Repayment is not new revenue.
 4. Speak or upload a short recording → Saaras or Dictate → check transcript → extract through 105B → optionally verify via Token Factory → check amounts → save.
-5. Open More tools for existing ledger, expense classification, editable receipt OCR, translated summaries, history, reversal, export, and insights. The private local account supports persistent SQLite; sample mode is temporary.
+5. Open More tools for the existing ledger, expense classification, editable receipt OCR, translated summaries, history, reversal, export, and insights. Advanced insights include explainable expense patterns, ledger questions, and a savings coach; all figures are based on recorded entries and remain review prompts, not financial advice. The private local account supports persistent SQLite; sample mode is temporary.
 6. Listen to the summary using a configured Bulbul backend or an installed browser voice. No automatic fallback to a wrong language.
 
 ## Public demo
@@ -47,4 +47,4 @@ Prototype, not financial advice or a bank balance display. Amounts use integer p
 See [scoring checklist](docs/SCORING-CHECKLIST.md), [demo and posts](docs/FINAL-DEMO.md), [contribution guidance](docs/CONTRIBUTIONS.md), and test outputs under docs. Eight meaningful Sarvam adapters are implemented; live provider success, organizer acceptance, real deployment, demo video, social posts and feedback are not claimed. Remaining three products require legitimate separate platform setup. No future-dated commits or deployment were made. Final submission remains separate from progress posts.
 
 ## Verification status
-44 backend automated tests and 14 frontend automated tests passed, and both Vite production build modes compiled. Browser smoke execution was blocked by the missing Chromium executable in the test environment; see docs/browser-test-status.txt. Live calls were not run. No claim of 100% coverage, certified accessibility or guaranteed hackathon points.
+Backend and frontend automated tests and the frontend production build passed during final merge validation. Browser smoke execution was blocked by the missing Chromium executable in the test environment; see docs/browser-test-status.txt. Live calls were not run. No claim of 100% coverage, certified accessibility or guaranteed hackathon points.

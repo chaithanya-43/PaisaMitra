@@ -14,12 +14,18 @@ from fastapi import APIRouter, Depends, HTTPException, Header
 from pydantic import Field, model_validator
 from .contracts import StrictModel, Draft, Event, Language, summarize
 
+import threading
+
 router = APIRouter(prefix="/api/v1/ledger", tags=["private ledger"])
+_AUTH_LOCK = threading.Lock()
+_FAILED_LOGINS: dict[str, list[float]] = {}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, username TEXT UNIQUE NOT NULL, salt TEXT NOT NULL,password_hash TEXT NOT NULL,business TEXT NOT NULL,language TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS sessions(token_hash TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS entries(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),batch_id TEXT NOT NULL, item_index INTEGER NOT NULL,kind TEXT NOT NULL,amount_paise INTEGER NOT NULL CHECK(amount_paise>0),date TEXT NOT NULL,party TEXT,note TEXT NOT NULL,reverse_of TEXT REFERENCES entries(id),created INTEGER NOT NULL,UNIQUE(account_id,batch_id,item_index),UNIQUE(reverse_of));
 CREATE TABLE IF NOT EXISTS batches(account_id TEXT NOT NULL REFERENCES accounts(id),batch_id TEXT NOT NULL,digest TEXT NOT NULL,PRIMARY KEY(account_id,batch_id));
+CREATE TABLE IF NOT EXISTS parties(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),role TEXT NOT NULL CHECK(role IN ('customer','supplier')),name TEXT NOT NULL,name_key TEXT NOT NULL,phone TEXT NOT NULL DEFAULT '',note TEXT NOT NULL DEFAULT '',created INTEGER NOT NULL,UNIQUE(account_id,role,name_key));
+CREATE TABLE IF NOT EXISTS savings_goals(id TEXT PRIMARY KEY,account_id TEXT NOT NULL REFERENCES accounts(id),title TEXT NOT NULL,period TEXT NOT NULL CHECK(period IN ('weekly','monthly')),target_paise INTEGER NOT NULL CHECK(target_paise>0),created_date TEXT NOT NULL,active INTEGER NOT NULL DEFAULT 1);
 CREATE INDEX IF NOT EXISTS entries_owner_date ON entries(account_id,date);
 """
 def ist_today(): return datetime.now(timezone(timedelta(hours=5,minutes=30))).date()
@@ -78,6 +84,40 @@ def owner(authorization:str|None=Header(default=None)):
         r=c.execute("SELECT a.* FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE token_hash=? AND expires>?",(digest_token(t),int(time.time()))).fetchone()
         if r is None:raise HTTPException(401,"Session expired or invalid")
         return account_view(r)
+class ProfileUpdate(StrictModel):
+    business: str = Field(min_length=1, max_length=120)
+    language: Language
+
+
+class PartyCreate(StrictModel):
+    role: str = Field(pattern=r"^(customer|supplier)$")
+    name: str = Field(min_length=1, max_length=120)
+    phone: str = Field(default="", max_length=24)
+    note: str = Field(default="", max_length=300)
+
+
+def _check_login_rate(username_key: str) -> None:
+    now = time.monotonic()
+    with _AUTH_LOCK:
+        attempts = [t for t in _FAILED_LOGINS.get(username_key, []) if now - t < 300]
+        _FAILED_LOGINS[username_key] = attempts
+        if len(attempts) >= 15:
+            raise HTTPException(429, "Too many failed login attempts. Please try again later.")
+
+
+def _record_login_failure(username_key: str) -> None:
+    now = time.monotonic()
+    with _AUTH_LOCK:
+        attempts = [t for t in _FAILED_LOGINS.get(username_key, []) if now - t < 300]
+        attempts.append(now)
+        _FAILED_LOGINS[username_key] = attempts
+
+
+def _clear_login_failures(username_key: str) -> None:
+    with _AUTH_LOCK:
+        _FAILED_LOGINS.pop(username_key, None)
+
+
 @router.post("/register",status_code=201)
 def register(req:Register):
     uid,salt=secrets.token_hex(16),secrets.token_hex(16)
@@ -88,10 +128,15 @@ def register(req:Register):
         return {"token":new_session(c,uid),"account":account_view(c.execute("SELECT * FROM accounts WHERE id=?",(uid,)).fetchone())}
 @router.post("/login")
 def login(req:Login):
+    uname = req.username.casefold()
+    _check_login_rate(uname)
     with db() as c:
-        r=c.execute("SELECT * FROM accounts WHERE username=?",(req.username.casefold(),)).fetchone()
+        r=c.execute("SELECT * FROM accounts WHERE username=?",(uname,)).fetchone()
         h=password_hash(req.password,r["salt"] if r else "00"*16)
-        if r is None or not secrets.compare_digest(h,r["password_hash"]):raise HTTPException(401,"Invalid username or password")
+        if r is None or not secrets.compare_digest(h,r["password_hash"]):
+            _record_login_failure(uname)
+            raise HTTPException(401,"Invalid username or password")
+        _clear_login_failures(uname)
         return {"token":new_session(c,r["id"]),"account":account_view(r)}
 @router.post("/logout")
 def logout(a=Depends(owner),authorization:str|None=Header(default=None)):
@@ -99,6 +144,12 @@ def logout(a=Depends(owner),authorization:str|None=Header(default=None)):
     return {"ok":True}
 @router.get("/me")
 def me(a=Depends(owner)):return a
+@router.patch("/me")
+def update_me(req:ProfileUpdate,a=Depends(owner)):
+    with db() as c:
+        c.execute("UPDATE accounts SET business=?, language=? WHERE id=?",(req.business,req.language.value,a["id"]))
+        r=c.execute("SELECT * FROM accounts WHERE id=?",(a["id"],)).fetchone()
+        return account_view(r)
 def rows(c,uid):
     return [dict(r) for r in c.execute("SELECT id,batch_id,kind,amount_paise,date,party,note,reverse_of,created FROM entries WHERE account_id=? ORDER BY date DESC,created DESC,id DESC",(uid,))]
 def event(row):
@@ -159,15 +210,55 @@ def reverse(entry_id:str,req:Reverse,a=Depends(owner)):
 @router.get("/entries")
 def entries(a=Depends(owner)):
     with db() as c:return {"entries":rows(c,a["id"])}
+def active_rows(entries):
+    reversed_ids={r["reverse_of"] for r in entries if r["reverse_of"]}
+    return [r for r in entries if not r["reverse_of"] and r["id"] not in reversed_ids]
+def party_directory(c,uid,entries):
+    computed=balances(entries)
+    by_key={(p["role"],p["party"].strip().casefold()):{**p,"phone":"","note":"","saved":False} for p in computed}
+    saved=c.execute("SELECT id,role,name,name_key,phone,note,created FROM parties WHERE account_id=? ORDER BY role,name COLLATE NOCASE",(uid,)).fetchall()
+    for s in saved:
+        key=(s["role"],s["name_key"])
+        if key in by_key:
+            by_key[key]["id"]=s["id"]
+            by_key[key]["phone"]=s["phone"]
+            by_key[key]["note"]=s["note"]
+            by_key[key]["saved"]=True
+        else:
+            by_key[key]={"id":s["id"],"role":s["role"],"party":s["name"],"balance_paise":0,"last_activity":"","phone":s["phone"],"note":s["note"],"saved":True}
+    return sorted(by_key.values(),key=lambda p:(p["role"],p["party"].casefold()))
 @router.get("/parties")
 def parties(a=Depends(owner)):
-    with db() as c:return {"parties":balances(rows(c,a["id"]))}
+    with db() as c:
+        rs=rows(c,a["id"])
+        return {"parties":party_directory(c,a["id"],rs)}
+@router.post("/parties",status_code=201)
+def upsert_party(req:PartyCreate,a=Depends(owner)):
+    uid=a["id"]
+    name_key=req.name.strip().casefold()
+    with db() as c:
+        existing=c.execute("SELECT id FROM parties WHERE account_id=? AND role=? AND name_key=?",(uid,req.role,name_key)).fetchone()
+        if existing:
+            c.execute("UPDATE parties SET name=?,phone=?,note=? WHERE id=? AND account_id=?",(req.name,req.phone,req.note,existing["id"],uid))
+            pid=existing["id"]
+        else:
+            pid=secrets.token_hex(16)
+            c.execute("INSERT INTO parties VALUES(?,?,?,?,?,?,?,?)",(pid,uid,req.role,req.name,name_key,req.phone,req.note,int(time.time())))
+        rs=rows(c,uid)
+        party_item=next((p for p in party_directory(c,uid,rs) if p["role"]==req.role and p["party"].strip().casefold()==name_key),None)
+        return {"party":party_item,"id":pid}
 @router.get("/dashboard")
 def dashboard(a=Depends(owner)):
-    with db() as c: rs=rows(c,a["id"])
+    with db() as c:
+        rs=rows(c,a["id"])
+        parties_list=party_directory(c,a["id"],rs)
+    act=active_rows(rs)
     end=ist_today()
     series=[]
     for i in range(6,-1,-1):
         day=(end-timedelta(days=i)).isoformat()
-        series.append({"date":day,**signed_totals([r for r in rs if r["date"]==day])})
-    return {"totals":signed_totals(rs),"today":series[-1],"series":series,"entry_count":len(rs),"recent":rs[:5],"parties":balances(rs)}
+        series.append({"date":day,**signed_totals([r for r in act if r["date"]==day])})
+    totals=signed_totals(rs)
+    week_start=(end-timedelta(days=6)).isoformat()
+    weekly=signed_totals([r for r in act if r["date"]>=week_start])
+    return {"totals":totals,"operating_surplus_paise":totals["sales_paise"]-totals["expenses_paise"],"today":series[-1],"weekly":weekly,"series":series,"entry_count":len(rs),"recent":rs[:5],"parties":parties_list}
