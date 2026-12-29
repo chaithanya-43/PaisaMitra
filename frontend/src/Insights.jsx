@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { format, labels } from './ledger.js';
+import { format, labels, money } from './ledger.js';
 import { pcmWav } from './recording.js';
 import { uiText } from './i18n.js';
 import { demoInsights } from './demo.js';
@@ -38,8 +38,15 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
   const storyLang = uiLang === 'te-IN' || language === 'te-IN' ? 'te-IN' : 'en-IN';
   const aiReady = !demo && health?.sarvam_configured && (!health.access_required || access.length >= 16);
   const sampleInsights = demo ? demoInsights(entries) : null;
+  const demoMaxCat = Math.max(1, ...(sampleInsights?.highest_expense_categories?.map(c => c.total_paise) || [1]));
+
+  async function errorDetail(r, fallback) {
+    const j = await r.json().catch(() => ({}));
+    return Error(typeof j.detail === 'string' ? j.detail : fallback);
+  }
 
   function loadInsights() {
+    setErr('');
     if (demo || !token) return;
     Promise.all([
       fetch('/api/v1/insights', { headers: { Authorization: 'Bearer ' + token } }).then(async r => {
@@ -191,9 +198,15 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
 
   async function addGoal(e) {
     e.preventDefault();
-    const rupees = Number(goalTarget);
-    if (!Number.isFinite(rupees) || rupees <= 0) {
-      setErr('Enter a positive savings target in rupees.');
+    let targetPaise;
+    try {
+      targetPaise = money(goalTarget.trim());
+    } catch (ex) {
+      setErr(ex.message);
+      return;
+    }
+    if (!goalTitle.trim()) {
+      setErr('Enter a goal title.');
       return;
     }
     setBusy(true);
@@ -205,10 +218,10 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
         body: JSON.stringify({
           title: goalTitle.trim(),
           period: goalPeriod,
-          target_paise: Math.round(rupees * 100),
+          target_paise: targetPaise,
         }),
       });
-      if (!r.ok) throw Error('Could not save goal.');
+      if (!r.ok) throw await errorDetail(r, 'Could not save goal.');
       setGoalsData(await r.json());
       setGoalTitle('');
       setGoalTarget('');
@@ -227,7 +240,7 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
         method: 'DELETE',
         headers: { Authorization: 'Bearer ' + token },
       });
-      if (!r.ok) throw Error('Could not delete goal.');
+      if (!r.ok) throw await errorDetail(r, 'Could not delete goal.');
       setGoalsData(await r.json());
     } catch (ex) {
       setErr(ex.message);
@@ -280,6 +293,32 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
             )) : <p className="empty">No outstanding recorded customer receivables.</p>}
           </section>
           <section className="panel">
+            <h2>Highest expense categories</h2>
+            {sampleInsights.highest_expense_categories.length ? sampleInsights.highest_expense_categories.map(c => (
+              <div className="cat-row" key={c.category}>
+                <div className="cat-head">
+                  <strong>{c.category}</strong>
+                  <span>{format(c.total_paise)} ({c.share_percent}%)</span>
+                </div>
+                <div className="progress-track">
+                  <div className="progress-fill" style={{ width: Math.max(4, (c.total_paise / demoMaxCat) * 100) + '%' }} />
+                </div>
+              </div>
+            )) : <p className="empty">Record sample expenses with notes to see categories.</p>}
+          </section>
+          <section className="panel">
+            <h2>7-day spending trends</h2>
+            {sampleInsights.spending_trends.length ? sampleInsights.spending_trends.slice(0, 5).map(tr => (
+              <div className="signal" key={tr.category}>
+                <strong>{tr.category} · {tr.direction === 'up' ? '▲' : tr.direction === 'down' ? '▼' : '•'} {tr.change_percent}%</strong>
+                <small>Last 7d: {format(tr.current_7d_paise)} · Prior 7d: {format(tr.previous_7d_paise)}</small>
+              </div>
+            )) : <p className="empty">No 14-day category comparison data yet.</p>}
+          </section>
+          <section className="panel">
+            <h2>Daily money story</h2>
+            <p>{sampleInsights.daily_story[storyLang] || sampleInsights.daily_story['en-IN']}</p>
+            <hr className="divider" />
             <h2>7-day cash scenario</h2>
             {sampleInsights.forecast
               ? <><strong className="forecast-number">{format(sampleInsights.forecast.projected_7day_net_movement_paise)}</strong><p>{sampleInsights.forecast.assumption}</p><small>{sampleInsights.forecast.observed_days}/14 days with entries</small></>
@@ -290,7 +329,7 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
       ) : (
         err && (
           <p className="error" role="alert">
-            {err}
+            {err} <button type="button" onClick={loadInsights}>Retry</button>
           </p>
         )
       )}
@@ -327,6 +366,7 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
             <form className="ask-form" onSubmit={askText}>
               <div className="filters">
                 <input
+                  aria-label="Ask a question about your ledger"
                   value={question}
                   onChange={e => setQuestion(e.target.value)}
                   placeholder={storyLang === 'te-IN' ? 'ఉదా: ఈ రోజు ఆదాయం ఎంత? లేదా వారపు ఖర్చులు?' : 'Ask about today’s income, weekly expenses, or customer dues…'}
@@ -480,17 +520,19 @@ export default function Insights({ token, demo, entries = [], language = 'te-IN'
             <form className="goal-form" onSubmit={addGoal}>
               <input
                 required
+                aria-label="Savings goal title"
                 maxLength={120}
                 value={goalTitle}
                 onChange={e => setGoalTitle(e.target.value)}
                 placeholder="Goal title (e.g., Shop emergency fund)"
               />
-              <select value={goalPeriod} onChange={e => setGoalPeriod(e.target.value)}>
+              <select aria-label="Savings goal period" value={goalPeriod} onChange={e => setGoalPeriod(e.target.value)}>
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
               </select>
               <input
                 required
+                aria-label="Savings goal target in rupees"
                 inputMode="decimal"
                 value={goalTarget}
                 onChange={e => setGoalTarget(e.target.value)}

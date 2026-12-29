@@ -15,7 +15,7 @@ export default function Capture({ token, onSaved, initialLanguage = 'te-IN', uiL
   const [kind, setKind] = useState(prefill?.kind || 'cash_sale');
   const [amount, setAmount] = useState(prefill?.amount || '');
   const [party, setParty] = useState(prefill?.party || '');
-  const [date, setDate] = useState(prefill?.date || today);
+  const [date, setDate] = useState(prefill?.date || today());
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -30,7 +30,11 @@ export default function Capture({ token, onSaved, initialLanguage = 'te-IN', uiL
   const [receiptFile, setReceiptFile] = useState(null);
   const [translation, setTranslation] = useState('');
   const [category, setCategory] = useState(null);
-  const batch = useRef(null), recorder = useRef(null), timer = useRef(null), stream = useRef(null), url = useRef('');
+  const batch = useRef(null), recorder = useRef(null), timer = useRef(null), stream = useRef(null), url = useRef(''), confirming = useRef(false);
+
+  useEffect(() => {
+    if (initialLanguage) setLanguage(initialLanguage);
+  }, [initialLanguage]);
 
   useEffect(() => {
     if (prefill) {
@@ -248,22 +252,27 @@ export default function Capture({ token, onSaved, initialLanguage = 'te-IN', uiL
   }
 
   async function confirm() {
-    if ((!token && !demo) || saved || !result || result.draft.questions.length || editing) return;
-    if (demo) {
-      try {
-        onDemoConfirm?.(result.draft);
+    if ((!token && !demo) || saved || !result || result.draft.questions.length || editing || confirming.current) return;
+    confirming.current = true;
+    try {
+      if (demo) {
+        try {
+          onDemoConfirm?.(result.draft);
+          setSaved(true);
+          onClearPrefill?.();
+        } catch (e) {
+          setError(e.message);
+        }
+        return;
+      }
+      const j = await request('/api/v1/ledger/confirm', { batch_id: batch.current, draft: result.draft });
+      if (j) {
         setSaved(true);
         onClearPrefill?.();
-      } catch (e) {
-        setError(e.message);
+        onSaved?.();
       }
-      return;
-    }
-    const j = await request('/api/v1/ledger/confirm', { batch_id: batch.current, draft: result.draft });
-    if (j) {
-      setSaved(true);
-      onClearPrefill?.();
-      onSaved?.();
+    } finally {
+      confirming.current = false;
     }
   }
 
