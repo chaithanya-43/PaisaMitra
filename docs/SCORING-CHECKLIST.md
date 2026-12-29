@@ -1,4 +1,5 @@
 # Final scoring and evidence checklist
+Implementation coverage matrix: [SCORING-MATRIX.md](SCORING-MATRIX.md). Final audit and test results: [FINAL-RELEASE-AUDIT.md](FINAL-RELEASE-AUDIT.md).
 Official rules: https://www.sarvam.ai/year-end-hackathon#points . Leaderboard points contribute 10% of final evaluation; project judging is distinct. Points below are potential only and subject to organizer validation; recheck rules before submission.
 
 | Category | Potential | Evidence and action | Status |
