@@ -43,6 +43,17 @@ def ai_access(x_demo_access: str | None = Header(default=None)):
             raise HTTPException(429, "Demo AI call limit reached.")
         _calls += 1
 
+@app.middleware("http")
+async def security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("Permissions-Policy", "microphone=(self), camera=(self), geolocation=()")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 @app.exception_handler(ProviderError)
 def provider_failure(request, exc):
     return JSONResponse(status_code=503 if isinstance(exc, MissingKey) else 502, content={"detail": str(exc)})

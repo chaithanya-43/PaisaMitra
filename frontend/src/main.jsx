@@ -267,7 +267,7 @@ function Overview({ data, go, uiLang }) {
         <section className="panel">
           <h2>{t.cashMovement7d}</h2>
           <p className="muted">Last 7 days · received minus paid</p>
-          <div className="chart" aria-label="Seven day cash movement bar chart">
+          <div className="chart" role="img" aria-label="Seven day cash movement bar chart">
             {data.series.map(e => (
               <div key={e.date} className="chart-col">
                 <small>{format(e.cash_change_paise)}</small>
@@ -286,7 +286,7 @@ function Overview({ data, go, uiLang }) {
         <section className="panel">
           <h2>{t.incomeVsExpenses7d}</h2>
           <p className="muted">Indigo: Sales · Saffron: Expenses</p>
-          <div className="chart" aria-label="Seven day income versus expenses chart">
+          <div className="chart" role="img" aria-label="Seven day income versus expenses chart">
             {data.series.map(e => (
               <div key={e.date} className="chart-col">
                 <small>{format(e.sales_paise || 0)}</small>
@@ -469,13 +469,13 @@ function Parties({ data, token, demo, onPartySaved, onRecordPayment, uiLang }) {
         <section className="panel party-add-panel">
           <h2>{t.addPartyTitle}</h2>
           <form className="goal-form" onSubmit={saveParty}>
-            <select value={role} onChange={e => setRole(e.target.value)}>
+            <select aria-label="Party type" value={role} onChange={e => setRole(e.target.value)}>
               <option value="customer">Customer</option>
               <option value="supplier">Supplier</option>
             </select>
-            <input required maxLength={120} value={name} onChange={e => setName(e.target.value)} placeholder="Name (e.g., Ramesh Traders)" />
-            <input maxLength={24} value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone (optional)" />
-            <input maxLength={300} value={note} onChange={e => setNote(e.target.value)} placeholder="Note (optional)" />
+            <input aria-label="Party name" required maxLength={120} value={name} onChange={e => setName(e.target.value)} placeholder="Name (e.g., Ramesh Traders)" />
+            <input aria-label="Party phone (optional)" maxLength={24} value={phone} onChange={e => setPhone(e.target.value)} placeholder="Phone (optional)" />
+            <input aria-label="Party note (optional)" maxLength={300} value={note} onChange={e => setNote(e.target.value)} placeholder="Note (optional)" />
             <button className="primary" disabled={busy}>
               Save party
             </button>
@@ -614,6 +614,11 @@ function App() {
   const token = session?.token;
   const account = session?.account;
   const t = uiText(uiLang);
+
+  // Keep the document language in sync for screen readers and correct native script rendering.
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
 
   // Verify persisted session token on startup
   useEffect(() => {

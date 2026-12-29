@@ -2,9 +2,10 @@
 No financial advice or fabricated model numbers."""
 from collections import defaultdict
 from datetime import date, timedelta
+import os
 import secrets
 from statistics import median
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import Field
 from .contracts import Language, StrictModel
 from .ledger_store import owner, db, rows, balances, signed_totals, ist_today, active_rows
@@ -294,8 +295,16 @@ def _match_question(question: str, report: dict) -> tuple[str, dict | None]:
     return ("unknown", None)
 
 
+def _ai_fallback_allowed(x_demo_access: str | None) -> bool:
+    """Allow the optional AI intent fallback locally, or publicly only with the private demo access code."""
+    if os.getenv("PAISAMITRA_PUBLIC", "") != "1":
+        return True
+    code = os.getenv("PAISAMITRA_DEMO_ACCESS", "")
+    return len(code) >= 16 and bool(x_demo_access) and secrets.compare_digest(code.encode(), x_demo_access.encode())
+
+
 @router.post("/ask")
-def ask_paisamitra(req: AskRequest, a=Depends(owner)):
+def ask_paisamitra(req: AskRequest, a=Depends(owner), x_demo_access: str | None = Header(default=None)):
     with db() as c:
         rs = rows(c, a["id"])
     now = ist_today()
@@ -304,7 +313,7 @@ def ask_paisamitra(req: AskRequest, a=Depends(owner)):
     intent, matched_party = _match_question(req.question, report)
     if intent == "unknown":
         ai = Sarvam()
-        if ai.key:
+        if ai.key and _ai_fallback_allowed(x_demo_access):
             try:
                 all_parties = report["recoverables"] + report["payables"]
                 ai_intent, ai_party = ai.classify_question(req.question, [p["party"] for p in all_parties])

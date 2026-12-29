@@ -137,6 +137,7 @@ export function demoInsights(entries) {
       const typical = median(prior);
       if (latest.amount_paise >= 2 * typical && latest.amount_paise - typical >= 10000) {
         expense_flags.push({
+          type: 'expense_spike',
           category,
           entry_id: latest.id,
           amount_paise: latest.amount_paise,
@@ -165,12 +166,107 @@ export function demoInsights(entries) {
   const subset = entries.filter(e => recentDates.includes(e.date));
   const observed = new Set(subset.map(e => e.date)).size;
   const net = subset.length ? localPreview({ events: subset, questions: [] }).totals.cash_change_paise : 0;
+
+  const expenses = entries.filter(e => e.kind === 'expense');
+  const breakdown = list => {
+    const map = new Map();
+    const grand = list.reduce((sum, e) => sum + e.amount_paise, 0);
+    for (const e of list) {
+      const label = (e.note || '').trim() || 'Uncategorized';
+      const key = label.toLowerCase();
+      const row = map.get(key) || { category: label, total_paise: 0, count: 0 };
+      row.total_paise += e.amount_paise;
+      row.count += 1;
+      map.set(key, row);
+    }
+    return [...map.values()]
+      .map(r => ({ ...r, share_percent: grand > 0 ? Math.round((r.total_paise / grand) * 1000) / 10 : 0 }))
+      .sort((a, b) => b.total_paise - a.total_paise || a.category.localeCompare(b.category));
+  };
+  const highest_expense_categories = breakdown(expenses).slice(0, 5);
+  const monthly_categories = breakdown(expenses.filter(e => e.date >= today().slice(0, 8) + '01'));
+  const weekStart = daysAgo(6), prevStart = daysAgo(13), prevEnd = daysAgo(7);
+  const cur = new Map(), prev = new Map(), names = new Map();
+  for (const e of expenses) {
+    const label = (e.note || '').trim() || 'Uncategorized';
+    const key = label.toLowerCase();
+    names.set(key, label);
+    if (e.date >= weekStart) cur.set(key, (cur.get(key) || 0) + e.amount_paise);
+    else if (e.date >= prevStart && e.date <= prevEnd) prev.set(key, (prev.get(key) || 0) + e.amount_paise);
+  }
+  const spending_trends = [...new Set([...cur.keys(), ...prev.keys()])]
+    .map(key => {
+      const current = cur.get(key) || 0, previous = prev.get(key) || 0, diff = current - previous;
+      const pct = previous > 0 ? Math.round((diff / previous) * 1000) / 10 : current > 0 ? 100 : 0;
+      return {
+        category: names.get(key),
+        current_7d_paise: current,
+        previous_7d_paise: previous,
+        change_paise: diff,
+        change_percent: pct,
+        direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
+      };
+    })
+    .sort((a, b) => Math.abs(b.change_paise) - Math.abs(a.change_paise) || b.current_7d_paise - a.current_7d_paise);
+  const surges = spending_trends
+    .filter(t => t.previous_7d_paise > 0 && t.change_paise >= 10000 && t.current_7d_paise >= t.previous_7d_paise * 1.25)
+    .map(t => ({
+      type: 'category_surge',
+      category: t.category,
+      amount_paise: t.current_7d_paise,
+      baseline_paise: t.previous_7d_paise,
+      change_percent: t.change_percent,
+      message: `7-day spending rose by ${t.change_percent}% compared to the prior week.`,
+    }));
+  const profit_leaks = [
+    ...expense_flags,
+    ...surges,
+    ...recurring_expenses.map(r => ({
+      type: 'recurring_cost',
+      category: r.category,
+      amount_paise: r.median_amount_paise,
+      baseline_paise: r.median_amount_paise,
+      message: `Recurring ~every ${r.median_interval_days} days across ${r.observations} dates.`,
+    })),
+  ];
+  const fmt = paise => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100);
+  const recoverables = data.parties.filter(p => p.role === 'customer' && p.balance_paise > 0);
+  const payables = data.parties.filter(p => p.role === 'supplier' && p.balance_paise > 0);
+  const story = lang => {
+    const parts = lang === 'te-IN'
+      ? [`ఈ రోజు మీ వ్యాపారంలో నమోదైన అమ్మకాలు ${fmt(data.today.sales_paise)}, ఖర్చులు ${fmt(data.today.expenses_paise)}, నికర నగదు మార్పు ${fmt(data.today.cash_change_paise)}.`]
+      : [`Today you recorded ${fmt(data.today.sales_paise)} in sales, ${fmt(data.today.expenses_paise)} in expenses, and ${fmt(data.today.cash_change_paise)} in net cash movement.`];
+    if (recoverables.length) {
+      const top = recoverables[0];
+      parts.push(lang === 'te-IN'
+        ? `రావలసిన ఉధార్ లో ${top.party} నుండి ${fmt(top.balance_paise)} అత్యధికంగా ఉంది.`
+        : `Highest customer due is ${fmt(top.balance_paise)} from ${top.party}.`);
+    } else {
+      parts.push(lang === 'te-IN'
+        ? 'ప్రస్తుతం కస్టమర్ల నుండి రావలసిన ఉధార్ బాకీలు లేవు.'
+        : 'No customer udhaar dues are currently outstanding.');
+    }
+    if (profit_leaks.length) {
+      parts.push(lang === 'te-IN'
+        ? `గమనిక: '${profit_leaks[0].category}' ఖర్చులో అసాధారణ మార్పు కనిపించింది.`
+        : `Attention: '${profit_leaks[0].category}' shows an unusual spending pattern.`);
+    }
+    return parts.join(' ');
+  };
+
   return {
     today: data.today,
     totals: data.totals,
+    weekly: data.weekly,
+    operating_surplus_paise: data.totals.sales_paise - data.totals.expenses_paise,
     expense_flags,
     recurring_expenses,
-    recoverables: data.parties.filter(p => p.role === 'customer' && p.balance_paise > 0),
+    profit_leaks,
+    spending_trends,
+    highest_expense_categories,
+    monthly_categories,
+    recoverables,
+    payables,
     history_days_with_entries: observed,
     forecast: observed >= 7
       ? {
@@ -179,6 +275,7 @@ export function demoInsights(entries) {
           assumption: 'Illustrative recorded 14-day average continued for 7 days; not a guarantee.',
         }
       : null,
+    daily_story: { 'te-IN': story('te-IN'), 'en-IN': story('en-IN') },
     limitations: 'Synthetic data and your temporary entries; no real forecasts or automatic actions.',
   };
 }
